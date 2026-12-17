@@ -1,0 +1,570 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		78C2AF958A134640555ADC4D /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1AC6DA36CC9FAB3D3C79D97 /* AppDelegate.swift */; };
+		F5844FFD1C83531D129BAAE0 /* BreadcrumbBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = B62355416BA633438ED51782 /* BreadcrumbBar.swift */; };
+		3379B3499F1F75A7890573E3 /* CompassMarkView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 44573D8B8C393BCD9C4284B4 /* CompassMarkView.swift */; };
+		0204A88C2FBA4409C77AEE3B /* DemoFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A1F5A3313F8B6B24295227F /* DemoFixture.swift */; };
+		B43FA29A0D07F8CF36A90ED7 /* DirectoryWatcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5FBC6FE97F2549D33EC39EC /* DirectoryWatcher.swift */; };
+		4B3380D4D0DB6E42EEB2B096 /* FileListTableView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8FF7FAA6898364490E077DB0 /* FileListTableView.swift */; };
+		5A9ACA1365FC5992A31F81E6 /* FileListViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = E63DA29A31A559C372495D3E /* FileListViewController.swift */; };
+		846882C1B0E4C0F20162F568 /* GrantAccessView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BAAD9BF0F797F8877AA4E625 /* GrantAccessView.swift */; };
+		79E19E6DF89A0BE9A35DC949 /* LaunchTimer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 35FA4CEF9FDE9755B03C0CF8 /* LaunchTimer.swift */; };
+		4A5F276984456A1FF26BCB0A /* MainMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFA68FF49C38AEB1E22C613D /* MainMenu.swift */; };
+		3952380728C9D29C6E146D5E /* MainWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7556725B4F317AFC25AC218F /* MainWindowController.swift */; };
+		8DF4BA41DEAA6209A86D502C /* NavigationToolbar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5296140EEB157DFDA7CEC12C /* NavigationToolbar.swift */; };
+		19212462581C47A3C8FB2083 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED07108792D5D3BB86549DD7 /* SettingsView.swift */; };
+		542451DA909F699130DDFAAB /* SidebarViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = B894B45DE8F3B65797FB1DE2 /* SidebarViewController.swift */; };
+		E99412344E6565174F779506 /* WayfinderWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37A6B79BF6F6531264C3A582 /* WayfinderWindow.swift */; };
+		72A4BB212FA0DDC0C7869A0E /* DirectoryLoaderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE0997160857FEBAB8213369 /* DirectoryLoaderTests.swift */; };
+		4FE9F3441A0343E76CE2F9A7 /* DirectorySorterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1E9541CFE2C6AA77F06F409 /* DirectorySorterTests.swift */; };
+		9B906748DE4B9C6041B2BFFE /* FileAccessBookmarkTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C44FF493699A2E1564EE56C9 /* FileAccessBookmarkTests.swift */; };
+		CD6F1D1329EE68B093DE218A /* NavigationHistoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F93C80BC3298E20B646E4B6A /* NavigationHistoryTests.swift */; };
+		A617981793BA9D3F577CE073 /* PathResolverTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D60A21656946CCE83F26312 /* PathResolverTests.swift */; };
+		5A5F29A40FF180F83C770F36 /* ViewSettingsStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 69A09A8F4FD483B4F6B5D52C /* ViewSettingsStoreTests.swift */; };
+		D4165564596C630809D02C5E /* NavigationUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70F6D7A0E50739DC1499AB60 /* NavigationUITests.swift */; };
+		DB249DB9D0FF833647E29581 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 31622F5DB5AF44890238D799 /* Assets.xcassets */; };
+		7506060A154BFBC166F7764F /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 7C9E2B87D7A18ED7042C360B /* PrivacyInfo.xcprivacy */; };
+		68A21ABB8F6BF24C2BD56580 /* WayfinderCore in Frameworks */ = {isa = PBXBuildFile; productRef = 564C38AC1E75F979300700A3 /* WayfinderCore */; };
+		C3D5EB7253CE8F7C94730212 /* WayfinderCore in Frameworks */ = {isa = PBXBuildFile; productRef = EA69D2795FF2D12AC3B80813 /* WayfinderCore */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		195DCDB5D95D6573DC520651 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 46F86FAA6BBF9AC94A7E4595 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = EDFFB0A9EB162E53D18E03EC;
+			remoteInfo = WayfinderApp;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		B1AC6DA36CC9FAB3D3C79D97 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
+		B62355416BA633438ED51782 /* BreadcrumbBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BreadcrumbBar.swift; sourceTree = "<group>"; };
+		44573D8B8C393BCD9C4284B4 /* CompassMarkView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompassMarkView.swift; sourceTree = "<group>"; };
+		2A1F5A3313F8B6B24295227F /* DemoFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoFixture.swift; sourceTree = "<group>"; };
+		C5FBC6FE97F2549D33EC39EC /* DirectoryWatcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DirectoryWatcher.swift; sourceTree = "<group>"; };
+		8FF7FAA6898364490E077DB0 /* FileListTableView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileListTableView.swift; sourceTree = "<group>"; };
+		E63DA29A31A559C372495D3E /* FileListViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileListViewController.swift; sourceTree = "<group>"; };
+		BAAD9BF0F797F8877AA4E625 /* GrantAccessView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GrantAccessView.swift; sourceTree = "<group>"; };
+		35FA4CEF9FDE9755B03C0CF8 /* LaunchTimer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchTimer.swift; sourceTree = "<group>"; };
+		BFA68FF49C38AEB1E22C613D /* MainMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainMenu.swift; sourceTree = "<group>"; };
+		7556725B4F317AFC25AC218F /* MainWindowController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainWindowController.swift; sourceTree = "<group>"; };
+		5296140EEB157DFDA7CEC12C /* NavigationToolbar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NavigationToolbar.swift; sourceTree = "<group>"; };
+		ED07108792D5D3BB86549DD7 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		B894B45DE8F3B65797FB1DE2 /* SidebarViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidebarViewController.swift; sourceTree = "<group>"; };
+		37A6B79BF6F6531264C3A582 /* WayfinderWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WayfinderWindow.swift; sourceTree = "<group>"; };
+		70F6D7A0E50739DC1499AB60 /* NavigationUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NavigationUITests.swift; sourceTree = "<group>"; };
+		EE0997160857FEBAB8213369 /* DirectoryLoaderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DirectoryLoaderTests.swift; sourceTree = "<group>"; };
+		C1E9541CFE2C6AA77F06F409 /* DirectorySorterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DirectorySorterTests.swift; sourceTree = "<group>"; };
+		C44FF493699A2E1564EE56C9 /* FileAccessBookmarkTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileAccessBookmarkTests.swift; sourceTree = "<group>"; };
+		F93C80BC3298E20B646E4B6A /* NavigationHistoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NavigationHistoryTests.swift; sourceTree = "<group>"; };
+		6D60A21656946CCE83F26312 /* PathResolverTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PathResolverTests.swift; sourceTree = "<group>"; };
+		69A09A8F4FD483B4F6B5D52C /* ViewSettingsStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewSettingsStoreTests.swift; sourceTree = "<group>"; };
+		31622F5DB5AF44890238D799 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		7C9E2B87D7A18ED7042C360B /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		2C91516BEBFE513548721EE5 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		8D112346025269318A39D73A /* WayfinderApp.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = WayfinderApp.entitlements; sourceTree = "<group>"; };
+		C7ED170C3ACB7BC911AF66E5 /* Wayfinder.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Wayfinder.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		4AF1183BF39C0B7AA3BFEC5E /* WayfinderCoreTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = WayfinderCoreTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		135ABFC15E08BDF270C9AC9E /* WayfinderUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = WayfinderUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		6EFAB1ECC0D092E20FE51FCD /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				68A21ABB8F6BF24C2BD56580 /* WayfinderCore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CB63B49D73E210C7351CB4F5 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C3D5EB7253CE8F7C94730212 /* WayfinderCore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C5F0E12A2EBB0BB9CD7DB07A /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		518DA81DB9B99529C0C0AEBE = {
+			isa = PBXGroup;
+			children = (
+				6B7222706665EAA29BE6FB53 /* WayfinderApp */,
+				E3552E44FFDDC97E661FB511 /* WayfinderCoreTests */,
+				4C103B3E88964B989BF59EE6 /* WayfinderUITests */,
+				2F3A6B1E78F896718625FF06 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		6B7222706665EAA29BE6FB53 /* WayfinderApp */ = {
+			isa = PBXGroup;
+			children = (
+				6D78AE1291656228AC701717 /* Sources */,
+				31622F5DB5AF44890238D799 /* Assets.xcassets */,
+				2C91516BEBFE513548721EE5 /* Info.plist */,
+				8D112346025269318A39D73A /* WayfinderApp.entitlements */,
+				7C9E2B87D7A18ED7042C360B /* PrivacyInfo.xcprivacy */,
+			);
+			path = WayfinderApp;
+			sourceTree = "<group>";
+		};
+		6D78AE1291656228AC701717 /* Sources */ = {
+			isa = PBXGroup;
+			children = (
+				B1AC6DA36CC9FAB3D3C79D97 /* AppDelegate.swift */,
+				B62355416BA633438ED51782 /* BreadcrumbBar.swift */,
+				44573D8B8C393BCD9C4284B4 /* CompassMarkView.swift */,
+				2A1F5A3313F8B6B24295227F /* DemoFixture.swift */,
+				C5FBC6FE97F2549D33EC39EC /* DirectoryWatcher.swift */,
+				8FF7FAA6898364490E077DB0 /* FileListTableView.swift */,
+				E63DA29A31A559C372495D3E /* FileListViewController.swift */,
+				BAAD9BF0F797F8877AA4E625 /* GrantAccessView.swift */,
+				35FA4CEF9FDE9755B03C0CF8 /* LaunchTimer.swift */,
+				BFA68FF49C38AEB1E22C613D /* MainMenu.swift */,
+				7556725B4F317AFC25AC218F /* MainWindowController.swift */,
+				5296140EEB157DFDA7CEC12C /* NavigationToolbar.swift */,
+				ED07108792D5D3BB86549DD7 /* SettingsView.swift */,
+				B894B45DE8F3B65797FB1DE2 /* SidebarViewController.swift */,
+				37A6B79BF6F6531264C3A582 /* WayfinderWindow.swift */,
+			);
+			path = Sources;
+			sourceTree = "<group>";
+		};
+		E3552E44FFDDC97E661FB511 /* WayfinderCoreTests */ = {
+			isa = PBXGroup;
+			children = (
+				EE0997160857FEBAB8213369 /* DirectoryLoaderTests.swift */,
+				C1E9541CFE2C6AA77F06F409 /* DirectorySorterTests.swift */,
+				C44FF493699A2E1564EE56C9 /* FileAccessBookmarkTests.swift */,
+				F93C80BC3298E20B646E4B6A /* NavigationHistoryTests.swift */,
+				6D60A21656946CCE83F26312 /* PathResolverTests.swift */,
+				69A09A8F4FD483B4F6B5D52C /* ViewSettingsStoreTests.swift */,
+			);
+			path = Packages/WayfinderCore/Tests/WayfinderCoreTests;
+			sourceTree = "<group>";
+		};
+		4C103B3E88964B989BF59EE6 /* WayfinderUITests */ = {
+			isa = PBXGroup;
+			children = (
+				70F6D7A0E50739DC1499AB60 /* NavigationUITests.swift */,
+			);
+			path = WayfinderUITests;
+			sourceTree = "<group>";
+		};
+		2F3A6B1E78F896718625FF06 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				C7ED170C3ACB7BC911AF66E5 /* Wayfinder.app */,
+				4AF1183BF39C0B7AA3BFEC5E /* WayfinderCoreTests.xctest */,
+				135ABFC15E08BDF270C9AC9E /* WayfinderUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		EDFFB0A9EB162E53D18E03EC /* WayfinderApp */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 1D97B77EAD2380603A3F2A82 /* Build configuration list for PBXNativeTarget "WayfinderApp" */;
+			buildPhases = (
+				4821909E9BF9E73E471FEA84,
+				6EFAB1ECC0D092E20FE51FCD,
+				F667297ED3AB90EAC07798D4,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = WayfinderApp;
+			packageProductDependencies = (
+				564C38AC1E75F979300700A3 /* WayfinderCore */,
+			);
+			productName = WayfinderApp;
+			productReference = C7ED170C3ACB7BC911AF66E5 /* Wayfinder.app */;
+			productType = "com.apple.product-type.application";
+		};
+		D7739B9E9E4654CA5930675C /* WayfinderCoreTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AFA9E7F9192E245F889D283C /* Build configuration list for PBXNativeTarget "WayfinderCoreTests" */;
+			buildPhases = (
+				074FD20A55645783FDDD63BC,
+				CB63B49D73E210C7351CB4F5,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = WayfinderCoreTests;
+			packageProductDependencies = (
+				EA69D2795FF2D12AC3B80813 /* WayfinderCore */,
+			);
+			productName = WayfinderCoreTests;
+			productReference = 4AF1183BF39C0B7AA3BFEC5E /* WayfinderCoreTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		55E476155B2B855E5B9DDE99 /* WayfinderUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = FB80FAA6283552DAD452815F /* Build configuration list for PBXNativeTarget "WayfinderUITests" */;
+			buildPhases = (
+				43A4BB43995D71C3E32F34FE,
+				C5F0E12A2EBB0BB9CD7DB07A,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				A122F35DDCFF1BB4F8C198C9 /* PBXTargetDependency */,
+			);
+			name = WayfinderUITests;
+			packageProductDependencies = (
+			);
+			productName = WayfinderUITests;
+			productReference = 135ABFC15E08BDF270C9AC9E /* WayfinderUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		46F86FAA6BBF9AC94A7E4595 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1500;
+				LastUpgradeCheck = 1500;
+				TargetAttributes = {
+					EDFFB0A9EB162E53D18E03EC = {
+						CreatedOnToolsVersion = 15.0;
+						SystemCapabilities = {
+							com.apple.Sandbox = {
+								enabled = 1;
+							};
+						};
+					};
+				};
+			};
+			buildConfigurationList = 1F4E3D13C2320EDA50221924 /* Build configuration list for PBXProject "Wayfinder" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 518DA81DB9B99529C0C0AEBE;
+			packageReferences = (
+				27A78907BEA63A81F926EF66 /* XCLocalSwiftPackageReference "Packages/WayfinderCore" */,
+			);
+			productRefGroup = 2F3A6B1E78F896718625FF06 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				EDFFB0A9EB162E53D18E03EC /* WayfinderApp */,
+				D7739B9E9E4654CA5930675C /* WayfinderCoreTests */,
+				55E476155B2B855E5B9DDE99 /* WayfinderUITests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		F667297ED3AB90EAC07798D4 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				DB249DB9D0FF833647E29581 /* Assets.xcassets in Resources */,
+				7506060A154BFBC166F7764F /* PrivacyInfo.xcprivacy in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		4821909E9BF9E73E471FEA84 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				78C2AF958A134640555ADC4D /* AppDelegate.swift in Sources */,
+				F5844FFD1C83531D129BAAE0 /* BreadcrumbBar.swift in Sources */,
+				3379B3499F1F75A7890573E3 /* CompassMarkView.swift in Sources */,
+				0204A88C2FBA4409C77AEE3B /* DemoFixture.swift in Sources */,
+				B43FA29A0D07F8CF36A90ED7 /* DirectoryWatcher.swift in Sources */,
+				4B3380D4D0DB6E42EEB2B096 /* FileListTableView.swift in Sources */,
+				5A9ACA1365FC5992A31F81E6 /* FileListViewController.swift in Sources */,
+				846882C1B0E4C0F20162F568 /* GrantAccessView.swift in Sources */,
+				79E19E6DF89A0BE9A35DC949 /* LaunchTimer.swift in Sources */,
+				4A5F276984456A1FF26BCB0A /* MainMenu.swift in Sources */,
+				3952380728C9D29C6E146D5E /* MainWindowController.swift in Sources */,
+				8DF4BA41DEAA6209A86D502C /* NavigationToolbar.swift in Sources */,
+				19212462581C47A3C8FB2083 /* SettingsView.swift in Sources */,
+				542451DA909F699130DDFAAB /* SidebarViewController.swift in Sources */,
+				E99412344E6565174F779506 /* WayfinderWindow.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		074FD20A55645783FDDD63BC /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				72A4BB212FA0DDC0C7869A0E /* DirectoryLoaderTests.swift in Sources */,
+				4FE9F3441A0343E76CE2F9A7 /* DirectorySorterTests.swift in Sources */,
+				9B906748DE4B9C6041B2BFFE /* FileAccessBookmarkTests.swift in Sources */,
+				CD6F1D1329EE68B093DE218A /* NavigationHistoryTests.swift in Sources */,
+				A617981793BA9D3F577CE073 /* PathResolverTests.swift in Sources */,
+				5A5F29A40FF180F83C770F36 /* ViewSettingsStoreTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		43A4BB43995D71C3E32F34FE /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D4165564596C630809D02C5E /* NavigationUITests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		A122F35DDCFF1BB4F8C198C9 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = EDFFB0A9EB162E53D18E03EC /* WayfinderApp */;
+			targetProxy = 195DCDB5D95D6573DC520651 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		4A43692AD8BCEEB8B727C85B /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CODE_SIGNING_ALLOWED = YES;
+				CODE_SIGNING_REQUIRED = YES;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_HARDENED_RUNTIME = NO;
+				ENABLE_NS_ASSERTIONS = YES;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		C28449456A5A705A7479770B /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CODE_SIGNING_ALLOWED = YES;
+				CODE_SIGNING_REQUIRED = YES;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				COPY_PHASE_STRIP = YES;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_HARDENED_RUNTIME = NO;
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_OPTIMIZATION_LEVEL = s;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				ONLY_ACTIVE_ARCH = NO;
+				SDKROOT = macosx;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		0615050D04BD2DC4E6CFFAFF /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = WayfinderApp/WayfinderApp.entitlements;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = WayfinderApp/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = app.wayfinder.macos;
+				PRODUCT_MODULE_NAME = WayfinderApp;
+				PRODUCT_NAME = Wayfinder;
+				SUPPORTED_PLATFORMS = macosx;
+				SUPPORTS_MACCATALYST = NO;
+			};
+			name = Debug;
+		};
+		2761849A6D0E26CA4E1817A1 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = WayfinderApp/WayfinderApp.entitlements;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = WayfinderApp/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = app.wayfinder.macos;
+				PRODUCT_MODULE_NAME = WayfinderApp;
+				PRODUCT_NAME = Wayfinder;
+				SUPPORTED_PLATFORMS = macosx;
+				SUPPORTS_MACCATALYST = NO;
+			};
+			name = Release;
+		};
+		B4E9F18E59EC618A4F18E2FB /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "";
+				CODE_SIGN_ENTITLEMENTS = "";
+				ENABLE_TESTING_SEARCH_PATHS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @loader_path/../Frameworks @loader_path/Frameworks $(TOOLCHAIN_DIR)/usr/lib/swift/macosx";
+				PRODUCT_BUNDLE_IDENTIFIER = app.wayfinder.coretests;
+				PRODUCT_NAME = WayfinderCoreTests;
+				SUPPORTED_PLATFORMS = macosx;
+				TEST_HOST = "";
+			};
+			name = Debug;
+		};
+		6BB7231B3AAEA52FA18D3C15 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "";
+				CODE_SIGN_ENTITLEMENTS = "";
+				ENABLE_TESTING_SEARCH_PATHS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @loader_path/../Frameworks @loader_path/Frameworks $(TOOLCHAIN_DIR)/usr/lib/swift/macosx";
+				PRODUCT_BUNDLE_IDENTIFIER = app.wayfinder.coretests;
+				PRODUCT_NAME = WayfinderCoreTests;
+				SUPPORTED_PLATFORMS = macosx;
+				TEST_HOST = "";
+			};
+			name = Release;
+		};
+		0D40D75FFEED5F952D8419CD /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks @loader_path/../Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = app.wayfinder.uitests;
+				PRODUCT_NAME = WayfinderUITests;
+				SUPPORTED_PLATFORMS = macosx;
+				TEST_TARGET_NAME = WayfinderApp;
+			};
+			name = Debug;
+		};
+		CE056840FFFA41B0E564BFF4 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks @loader_path/../Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = app.wayfinder.uitests;
+				PRODUCT_NAME = WayfinderUITests;
+				SUPPORTED_PLATFORMS = macosx;
+				TEST_TARGET_NAME = WayfinderApp;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		1F4E3D13C2320EDA50221924 /* Build configuration list for PBXProject "Wayfinder" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				4A43692AD8BCEEB8B727C85B /* Debug */,
+				C28449456A5A705A7479770B /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		1D97B77EAD2380603A3F2A82 /* Build configuration list for PBXNativeTarget "WayfinderApp" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				0615050D04BD2DC4E6CFFAFF /* Debug */,
+				2761849A6D0E26CA4E1817A1 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		AFA9E7F9192E245F889D283C /* Build configuration list for PBXNativeTarget "WayfinderCoreTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B4E9F18E59EC618A4F18E2FB /* Debug */,
+				6BB7231B3AAEA52FA18D3C15 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		FB80FAA6283552DAD452815F /* Build configuration list for PBXNativeTarget "WayfinderUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				0D40D75FFEED5F952D8419CD /* Debug */,
+				CE056840FFFA41B0E564BFF4 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		27A78907BEA63A81F926EF66 /* XCLocalSwiftPackageReference "Packages/WayfinderCore" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/WayfinderCore;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		564C38AC1E75F979300700A3 /* WayfinderCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 27A78907BEA63A81F926EF66 /* XCLocalSwiftPackageReference "Packages/WayfinderCore" */;
+			productName = WayfinderCore;
+		};
+		EA69D2795FF2D12AC3B80813 /* WayfinderCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 27A78907BEA63A81F926EF66 /* XCLocalSwiftPackageReference "Packages/WayfinderCore" */;
+			productName = WayfinderCore;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = 46F86FAA6BBF9AC94A7E4595 /* Project object */;
+}

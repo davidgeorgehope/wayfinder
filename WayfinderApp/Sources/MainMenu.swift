@@ -1,0 +1,152 @@
+import AppKit
+import WayfinderCore
+
+enum WayfinderMenuTag {
+    static let sortName = 1
+    static let sortDate = 2
+    static let sortSize = 3
+    static let sortKind = 4
+
+    static func sortKey(for tag: Int) -> SortKey? {
+        switch tag {
+        case sortName: return .name
+        case sortDate: return .dateModified
+        case sortSize: return .size
+        case sortKind: return .kind
+        default: return nil
+        }
+    }
+}
+
+enum MainMenu {
+    static func install() {
+        let main = NSMenu()
+        main.addItem(topItem(submenu: appMenu(), title: "Wayfinder"))
+        main.addItem(topItem(submenu: fileMenu(), title: "File"))
+        main.addItem(topItem(submenu: editMenu(), title: "Edit"))
+        main.addItem(topItem(submenu: viewMenu(), title: "View"))
+        main.addItem(topItem(submenu: goMenu(), title: "Go"))
+        main.addItem(topItem(submenu: windowMenu(), title: "Window"))
+        main.addItem(topItem(submenu: helpMenu(), title: "Help"))
+        NSApp.mainMenu = main
+    }
+
+    private static func topItem(submenu: NSMenu, title: String) -> NSMenuItem {
+        let item = NSMenuItem()
+        item.title = title
+        item.submenu = submenu
+        submenu.title = title
+        return item
+    }
+
+    private static func appMenu() -> NSMenu {
+        let menu = NSMenu(title: "Wayfinder")
+        menu.addItem(withTitle: "About Wayfinder", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Settings…", action: #selector(AppDelegate.showSettings(_:)), keyEquivalent: ",")
+        menu.addItem(.separator())
+        let services = NSMenu()
+        NSApp.servicesMenu = services
+        let servicesItem = NSMenuItem(title: "Services", action: nil, keyEquivalent: "")
+        servicesItem.submenu = services
+        menu.addItem(servicesItem)
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Hide Wayfinder", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        let hideOthers = menu.addItem(withTitle: "Hide Others", action: #selector(NSApplication.hideOtherApplications(_:)), keyEquivalent: "h")
+        hideOthers.keyEquivalentModifierMask = [.command, .option]
+        menu.addItem(withTitle: "Show All", action: #selector(NSApplication.unhideAllApplications(_:)), keyEquivalent: "")
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Quit Wayfinder", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        return menu
+    }
+
+    private static func fileMenu() -> NSMenu {
+        let menu = NSMenu(title: "File")
+        menu.addItem(withTitle: "New Window", action: #selector(AppDelegate.newWindow(_:)), keyEquivalent: "n")
+        menu.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        return menu
+    }
+
+    private static func editMenu() -> NSMenu {
+        let menu = NSMenu(title: "Edit")
+        menu.addItem(withTitle: "Undo", action: #selector(StandardEditActions.undo(_:)), keyEquivalent: "z")
+        let redo = menu.addItem(withTitle: "Redo", action: #selector(StandardEditActions.redo(_:)), keyEquivalent: "Z")
+        redo.keyEquivalentModifierMask = [.command, .shift]
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Cut", action: #selector(StandardEditActions.cut(_:)), keyEquivalent: "x")
+        menu.addItem(withTitle: "Copy", action: #selector(StandardEditActions.copy(_:)), keyEquivalent: "c")
+        menu.addItem(withTitle: "Paste", action: #selector(StandardEditActions.paste(_:)), keyEquivalent: "v")
+        menu.addItem(withTitle: "Select All", action: #selector(StandardEditActions.selectAll(_:)), keyEquivalent: "a")
+        return menu
+    }
+
+    private static func viewMenu() -> NSMenu {
+        let menu = NSMenu(title: "View")
+        let hidden = menu.addItem(withTitle: "Show Hidden Files", action: #selector(MainWindowController.toggleHiddenFiles(_:)), keyEquivalent: ".")
+        hidden.keyEquivalentModifierMask = [.command, .shift]
+        menu.addItem(withTitle: "Folders on Top", action: #selector(MainWindowController.toggleFoldersOnTop(_:)), keyEquivalent: "")
+        menu.addItem(.separator())
+        menu.addItem(sortItem("Sort by Name", tag: WayfinderMenuTag.sortName))
+        menu.addItem(sortItem("Sort by Date Modified", tag: WayfinderMenuTag.sortDate))
+        menu.addItem(sortItem("Sort by Size", tag: WayfinderMenuTag.sortSize))
+        menu.addItem(sortItem("Sort by Kind", tag: WayfinderMenuTag.sortKind))
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Remember This Folder's View", action: #selector(MainWindowController.rememberFolderView(_:)), keyEquivalent: "")
+        menu.addItem(withTitle: "Use Default View for This Folder", action: #selector(MainWindowController.useDefaultFolderView(_:)), keyEquivalent: "")
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Reload", action: #selector(MainWindowController.reload(_:)), keyEquivalent: "r")
+        return menu
+    }
+
+    private static func goMenu() -> NSMenu {
+        let menu = NSMenu(title: "Go")
+        menu.addItem(withTitle: "Back", action: #selector(MainWindowController.goBack(_:)), keyEquivalent: "[")
+        menu.addItem(withTitle: "Forward", action: #selector(MainWindowController.goForward(_:)), keyEquivalent: "]")
+        let up = menu.addItem(withTitle: "Enclosing Folder", action: #selector(MainWindowController.goUp(_:)), keyEquivalent: functionKey(NSUpArrowFunctionKey))
+        up.keyEquivalentModifierMask = .command
+        let open = menu.addItem(withTitle: "Open", action: #selector(MainWindowController.openSelected(_:)), keyEquivalent: functionKey(NSDownArrowFunctionKey))
+        open.keyEquivalentModifierMask = .option
+        menu.addItem(.separator())
+        let home = menu.addItem(withTitle: "Home", action: #selector(MainWindowController.goHome(_:)), keyEquivalent: "h")
+        home.keyEquivalentModifierMask = [.command, .shift]
+        menu.addItem(withTitle: "Go to Folder…", action: #selector(MainWindowController.beginPathEditing(_:)), keyEquivalent: "l")
+        return menu
+    }
+
+    private static func windowMenu() -> NSMenu {
+        let menu = NSMenu(title: "Window")
+        menu.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
+        menu.addItem(withTitle: "Zoom", action: #selector(NSWindow.performZoom(_:)), keyEquivalent: "")
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Bring All to Front", action: #selector(NSApplication.arrangeInFront(_:)), keyEquivalent: "")
+        NSApp.windowsMenu = menu
+        return menu
+    }
+
+    private static func helpMenu() -> NSMenu {
+        let menu = NSMenu(title: "Help")
+        menu.addItem(withTitle: "Navigation Shortcuts", action: #selector(AppDelegate.showNavigationHelp(_:)), keyEquivalent: "")
+        NSApp.helpMenu = menu
+        return menu
+    }
+
+    private static func sortItem(_ title: String, tag: Int) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: #selector(MainWindowController.sortByMenu(_:)), keyEquivalent: "")
+        item.tag = tag
+        return item
+    }
+
+    private static func functionKey(_ key: Int) -> String {
+        guard let scalar = UnicodeScalar(key) else { return "" }
+        return String(scalar)
+    }
+}
+
+@objc protocol StandardEditActions {
+    func undo(_ sender: Any?)
+    func redo(_ sender: Any?)
+    func cut(_ sender: Any?)
+    func copy(_ sender: Any?)
+    func paste(_ sender: Any?)
+    func selectAll(_ sender: Any?)
+}

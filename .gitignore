@@ -1,0 +1,11 @@
+.DS_Store
+DerivedData/
+build/
+.swiftpm/
+.build/
+*.xcuserstate
+xcuserdata/
+*.xcscmblueprint
+*.moved-aside
+timeline.xctimeline
+playground.xcworkspace

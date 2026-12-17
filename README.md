@@ -16,3 +16,21 @@ macOS Finder is hard to move around in: going back and forward between folders, 
 ## Tracking
 
 Issues track the feature wishlist and design decisions. The three priorities above are labeled `priority:high`.
+
+## This slice
+
+Wayfinder is a sandboxed Mac App Store app: Swift and AppKit, macOS 14+. The stack, startup budget, FSEvents plan, and bookmark rules are in [docs/adr/0001-stack-and-permissions.md](docs/adr/0001-stack-and-permissions.md).
+
+Back, Forward, Up, and Home stay in the toolbar. The path bar under the toolbar is clickable; ⌘L or ⌃L edits it, with `~` and Tab completion. Folders sort above files. Nothing here writes `.DS_Store`.
+
+The first time you open Home, choose **Grant Folder Access…** and allow your home folder. That one grant covers Desktop, Documents, and Downloads.
+
+## Build
+
+Open `Wayfinder.xcodeproj`, or from the repository root:
+
+```sh
+xcodebuild test -project Wayfinder.xcodeproj -scheme Wayfinder -destination 'platform=macOS'
+```
+
+`Packages/WayfinderCore` is the Foundation library. `project.yml` describes the same targets for XcodeGen; the checked-in project is what CI builds on `macos-14`. After adding source files, `python3 scripts/generate_xcodeproj.py` rewrites that project. Debug builds are ad-hoc signed so this runs without a development team. App Store upload turns on Hardened Runtime with the distribution certificate.
