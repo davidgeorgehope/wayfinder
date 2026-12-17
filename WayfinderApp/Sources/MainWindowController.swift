@@ -311,7 +311,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
             goUp(nil)
             return nil
         }
-        if breadcrumb.isEditing, event.specialKey == .escape || event.keyCode == 53 {
+        // Escape is key code 53. NSEvent.SpecialKey has no escape case.
+        if breadcrumb.isEditing, event.keyCode == 53 {
             breadcrumb.cancelEditing()
             return nil
         }
