@@ -1,0 +1,418 @@
+import AppKit
+import WayfinderCore
+
+final class FileListViewController: NSViewController, NSTableViewDataSource, NSTableViewDelegate {
+    var onOpen: ((DirectoryItem) -> Void)?
+    var onSortChange: ((SortKey, Bool) -> Void)?
+    var onGrant: (() -> Void)?
+    var onRetry: (() -> Void)?
+
+    private let tableView = FileListTableView()
+    private let scrollView = NSScrollView()
+    private let grantView = GrantAccessView()
+    private let failureLabel = NSTextField(wrappingLabelWithString: "")
+    private let retryButton = NSButton(title: "Try Again", target: nil, action: nil)
+    private let emptyLabel = NSTextField(labelWithString: "This folder is empty")
+    private let spinner = NSProgressIndicator()
+    private let statusLabel = NSTextField(labelWithString: "")
+    private let dateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .short
+        return formatter
+    }()
+    private let byteFormatter: ByteCountFormatter = {
+        let formatter = ByteCountFormatter()
+        formatter.countStyle = .file
+        return formatter
+    }()
+
+    private var items: [DirectoryItem] = []
+    private var spinnerToken = 0
+    private var suppressSort = false
+    private enum ContentState {
+        case loading
+        case browsing
+        case grant
+        case failure
+    }
+    private var state: ContentState = .loading
+
+    override func loadView() {
+        let root = NSView()
+        view = root
+        configureTable()
+        configureOverlays()
+        layoutContents()
+    }
+
+    func beginLoading() {
+        state = .loading
+        items = []
+        tableView.reloadData()
+        scrollView.isHidden = false
+        grantView.isHidden = true
+        failureLabel.isHidden = true
+        retryButton.isHidden = true
+        emptyLabel.isHidden = true
+        scheduleSpinner()
+        updateStatus()
+    }
+
+    func display(items: [DirectoryItem], sortKey: SortKey, ascending: Bool) {
+        state = .browsing
+        stopSpinner()
+        self.items = items
+        suppressSort = true
+        tableView.sortDescriptors = [NSSortDescriptor(key: sortKey.rawValue, ascending: ascending)]
+        suppressSort = false
+        tableView.reloadData()
+        scrollView.isHidden = false
+        grantView.isHidden = true
+        failureLabel.isHidden = true
+        retryButton.isHidden = true
+        emptyLabel.isHidden = !items.isEmpty
+        updateStatus()
+    }
+
+    func showGrant(title: String, message: String) {
+        state = .grant
+        stopSpinner()
+        items = []
+        tableView.reloadData()
+        grantView.configure(title: title, message: message)
+        grantView.isHidden = false
+        scrollView.isHidden = true
+        failureLabel.isHidden = true
+        retryButton.isHidden = true
+        emptyLabel.isHidden = true
+        statusLabel.stringValue = ""
+    }
+
+    func showFailure(_ message: String) {
+        state = .failure
+        stopSpinner()
+        failureLabel.stringValue = message
+        failureLabel.isHidden = false
+        retryButton.isHidden = false
+        grantView.isHidden = true
+        scrollView.isHidden = true
+        emptyLabel.isHidden = true
+        statusLabel.stringValue = ""
+    }
+
+    func presentation() -> (selected: [URL], scroll: Double) {
+        let selected = tableView.selectedRowIndexes.compactMap { row -> URL? in
+            guard items.indices.contains(row) else { return nil }
+            return items[row].url
+        }
+        return (selected, Double(scrollView.contentView.bounds.origin.y))
+    }
+
+    func restore(selected: [URL], scroll: Double, scrollSelectionIntoView: Bool) {
+        guard state == .browsing else { return }
+        tableView.deselectAll(nil)
+        var firstSelected: Int?
+        for (index, item) in items.enumerated() where selected.contains(where: { $0.representsSameLocation(as: item.url) }) {
+            if firstSelected == nil { firstSelected = index }
+            tableView.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: true)
+        }
+        if scrollSelectionIntoView, let firstSelected {
+            tableView.scrollRowToVisible(firstSelected)
+        } else {
+            applyScroll(scroll)
+            DispatchQueue.main.async { [weak self] in
+                self?.applyScroll(scroll)
+            }
+        }
+        updateStatus()
+    }
+
+    func focusList() {
+        view.window?.makeFirstResponder(tableView)
+    }
+
+    var primarySelectedItem: DirectoryItem? {
+        let row = tableView.selectedRow
+        guard items.indices.contains(row) else { return nil }
+        return items[row]
+    }
+
+    func numberOfRows(in tableView: NSTableView) -> Int {
+        items.count
+    }
+
+    func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+        guard items.indices.contains(row), let tableColumn else { return nil }
+        let item = items[row]
+        let reuse = tableColumn.identifier
+        let cell = tableView.makeView(withIdentifier: reuse, owner: self) as? NSTableCellView ?? makeCell(for: tableColumn)
+        cell.identifier = reuse
+        switch tableColumn.identifier.rawValue {
+        case "name":
+            cell.textField?.stringValue = item.name
+            let icon = NSWorkspace.shared.icon(forFile: item.url.path)
+            icon.size = NSSize(width: 20, height: 20)
+            cell.imageView?.image = icon
+            cell.setAccessibilityLabel(item.name)
+            cell.setAccessibilityIdentifier(item.name)
+        case "date":
+            if let date = item.modificationDate {
+                cell.textField?.stringValue = dateFormatter.string(from: date)
+            } else {
+                cell.textField?.stringValue = "—"
+            }
+        case "size":
+            if let size = item.size {
+                cell.textField?.stringValue = byteFormatter.string(fromByteCount: size)
+            } else {
+                cell.textField?.stringValue = "—"
+            }
+        default:
+            cell.textField?.stringValue = item.kind
+        }
+        return cell
+    }
+
+    func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
+        let identifier = NSUserInterfaceItemIdentifier("file.row")
+        let rowView = tableView.makeView(withIdentifier: identifier, owner: self) as? NSTableRowView ?? NSTableRowView()
+        rowView.identifier = identifier
+        if items.indices.contains(row) {
+            rowView.setAccessibilityLabel(items[row].name)
+        }
+        return rowView
+    }
+
+    func tableView(_ tableView: NSTableView, sortDescriptorsDidChange oldDescriptors: [NSSortDescriptor]) {
+        guard !suppressSort, let descriptor = tableView.sortDescriptors.first, let keyName = descriptor.key, let key = SortKey(rawValue: keyName) else {
+            return
+        }
+        onSortChange?(key, descriptor.ascending)
+    }
+
+    func tableViewSelectionDidChange(_ notification: Notification) {
+        updateStatus()
+    }
+
+    private func configureTable() {
+        tableView.setAccessibilityIdentifier("fileList")
+        tableView.identifier = NSUserInterfaceItemIdentifier("fileList")
+        tableView.dataSource = self
+        tableView.delegate = self
+        tableView.headerView = NSTableHeaderView()
+        tableView.rowHeight = 28
+        tableView.intercellSpacing = NSSize(width: 8, height: 4)
+        tableView.usesAlternatingRowBackgroundColors = true
+        tableView.style = .inset
+        tableView.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
+        tableView.allowsMultipleSelection = true
+        tableView.allowsEmptySelection = true
+        tableView.doubleAction = #selector(doubleClicked)
+        tableView.target = self
+        tableView.onOpenSelection = { [weak self] in
+            guard let self, let item = self.primarySelectedItem else { return }
+            self.onOpen?(item)
+        }
+
+        tableView.addTableColumn(column(id: "name", title: "Name", width: 340, min: 180, ascending: true, flexible: true))
+        tableView.addTableColumn(column(id: "date", title: "Date Modified", width: 170, min: 120, ascending: SortKey.dateModified.preferredInitialAscending, flexible: false))
+        tableView.addTableColumn(column(id: "size", title: "Size", width: 90, min: 70, ascending: SortKey.size.preferredInitialAscending, flexible: false))
+        tableView.addTableColumn(column(id: "kind", title: "Kind", width: 150, min: 90, ascending: true, flexible: false))
+
+        scrollView.documentView = tableView
+        scrollView.hasVerticalScroller = true
+        scrollView.autohidesScrollers = true
+        scrollView.drawsBackground = false
+        scrollView.translatesAutoresizingMaskIntoConstraints = false
+    }
+
+    private func column(id: String, title: String, width: CGFloat, min: CGFloat, ascending: Bool, flexible: Bool) -> NSTableColumn {
+        let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(id))
+        column.title = title
+        column.width = width
+        column.minWidth = min
+        column.sortDescriptorPrototype = NSSortDescriptor(key: sortKeyName(for: id), ascending: ascending)
+        column.resizingMask = flexible ? [.autoresizingMask, .userResizingMask] : .userResizingMask
+        return column
+    }
+
+    private func sortKeyName(for columnID: String) -> String {
+        switch columnID {
+        case "date": return SortKey.dateModified.rawValue
+        case "size": return SortKey.size.rawValue
+        case "kind": return SortKey.kind.rawValue
+        default: return SortKey.name.rawValue
+        }
+    }
+
+    private func makeCell(for column: NSTableColumn) -> NSTableCellView {
+        let cell = NSTableCellView()
+        let text = NSTextField(labelWithString: "")
+        text.font = .systemFont(ofSize: 13)
+        text.lineBreakMode = .byTruncatingTail
+        text.translatesAutoresizingMaskIntoConstraints = false
+        cell.addSubview(text)
+        cell.textField = text
+        if column.identifier.rawValue == "name" {
+            let image = NSImageView()
+            image.translatesAutoresizingMaskIntoConstraints = false
+            image.imageScaling = .scaleProportionallyDown
+            cell.addSubview(image)
+            cell.imageView = image
+            NSLayoutConstraint.activate([
+                image.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 4),
+                image.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
+                image.widthAnchor.constraint(equalToConstant: 20),
+                image.heightAnchor.constraint(equalToConstant: 20),
+                text.leadingAnchor.constraint(equalTo: image.trailingAnchor, constant: 8),
+                text.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -4),
+                text.centerYAnchor.constraint(equalTo: cell.centerYAnchor)
+            ])
+        } else {
+            if column.identifier.rawValue == "size" || column.identifier.rawValue == "date" {
+                text.alignment = .right
+            }
+            NSLayoutConstraint.activate([
+                text.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 4),
+                text.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -4),
+                text.centerYAnchor.constraint(equalTo: cell.centerYAnchor)
+            ])
+        }
+        return cell
+    }
+
+    private func configureOverlays() {
+        grantView.translatesAutoresizingMaskIntoConstraints = false
+        grantView.isHidden = true
+        grantView.onGrant = { [weak self] in self?.onGrant?() }
+
+        failureLabel.font = .systemFont(ofSize: 13)
+        failureLabel.alignment = .center
+        failureLabel.textColor = .secondaryLabelColor
+        failureLabel.translatesAutoresizingMaskIntoConstraints = false
+        failureLabel.isHidden = true
+
+        retryButton.bezelStyle = .rounded
+        retryButton.target = self
+        retryButton.action = #selector(retryClicked)
+        retryButton.translatesAutoresizingMaskIntoConstraints = false
+        retryButton.isHidden = true
+        retryButton.setAccessibilityIdentifier("retry.load")
+
+        emptyLabel.font = .systemFont(ofSize: 13)
+        emptyLabel.textColor = .secondaryLabelColor
+        emptyLabel.alignment = .center
+        emptyLabel.translatesAutoresizingMaskIntoConstraints = false
+        emptyLabel.isHidden = true
+
+        spinner.style = .spinning
+        spinner.controlSize = .regular
+        spinner.translatesAutoresizingMaskIntoConstraints = false
+        spinner.isHidden = true
+
+        statusLabel.font = .systemFont(ofSize: 11)
+        statusLabel.textColor = .secondaryLabelColor
+        statusLabel.translatesAutoresizingMaskIntoConstraints = false
+    }
+
+    private func layoutContents() {
+        let statusBar = NSView()
+        statusBar.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(scrollView)
+        view.addSubview(grantView)
+        view.addSubview(failureLabel)
+        view.addSubview(retryButton)
+        view.addSubview(emptyLabel)
+        view.addSubview(spinner)
+        view.addSubview(statusBar)
+        statusBar.addSubview(statusLabel)
+
+        NSLayoutConstraint.activate([
+            scrollView.topAnchor.constraint(equalTo: view.topAnchor),
+            scrollView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            scrollView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            scrollView.bottomAnchor.constraint(equalTo: statusBar.topAnchor),
+
+            grantView.topAnchor.constraint(equalTo: view.topAnchor),
+            grantView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            grantView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            grantView.bottomAnchor.constraint(equalTo: statusBar.topAnchor),
+
+            failureLabel.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            failureLabel.centerYAnchor.constraint(equalTo: view.centerYAnchor, constant: -16),
+            failureLabel.widthAnchor.constraint(lessThanOrEqualTo: view.widthAnchor, constant: -48),
+            retryButton.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            retryButton.topAnchor.constraint(equalTo: failureLabel.bottomAnchor, constant: 12),
+
+            emptyLabel.centerXAnchor.constraint(equalTo: scrollView.centerXAnchor),
+            emptyLabel.centerYAnchor.constraint(equalTo: scrollView.centerYAnchor),
+
+            spinner.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            spinner.centerYAnchor.constraint(equalTo: view.centerYAnchor),
+
+            statusBar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            statusBar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            statusBar.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            statusBar.heightAnchor.constraint(equalToConstant: 22),
+            statusLabel.leadingAnchor.constraint(equalTo: statusBar.leadingAnchor, constant: 12),
+            statusLabel.centerYAnchor.constraint(equalTo: statusBar.centerYAnchor)
+        ])
+    }
+
+    private func scheduleSpinner() {
+        spinnerToken += 1
+        let token = spinnerToken
+        spinner.isHidden = true
+        spinner.stopAnimation(nil)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
+            guard let self, token == self.spinnerToken, self.state == .loading else { return }
+            self.spinner.isHidden = false
+            self.spinner.startAnimation(nil)
+        }
+    }
+
+    private func stopSpinner() {
+        spinnerToken += 1
+        spinner.stopAnimation(nil)
+        spinner.isHidden = true
+    }
+
+    private func applyScroll(_ scroll: Double) {
+        guard state == .browsing else { return }
+        let clip = scrollView.contentView
+        var origin = clip.bounds.origin
+        origin.y = max(0, CGFloat(scroll))
+        clip.scroll(to: origin)
+        scrollView.reflectScrolledClipView(clip)
+    }
+
+    private func updateStatus() {
+        switch state {
+        case .loading:
+            statusLabel.stringValue = "Loading…"
+        case .grant, .failure:
+            statusLabel.stringValue = ""
+        case .browsing:
+            let count = items.count
+            let selected = tableView.selectedRowIndexes.count
+            if selected > 0 {
+                statusLabel.stringValue = "\(selected) of \(count) selected"
+            } else if count == 1 {
+                statusLabel.stringValue = "1 item"
+            } else {
+                statusLabel.stringValue = "\(count) items"
+            }
+        }
+    }
+
+    @objc private func doubleClicked() {
+        let row = tableView.clickedRow
+        guard items.indices.contains(row) else { return }
+        onOpen?(items[row])
+    }
+
+    @objc private func retryClicked() {
+        onRetry?()
+    }
+}

@@ -1,0 +1,122 @@
+name: Wayfinder
+options:
+  bundleIdPrefix: app.wayfinder
+  deploymentTarget:
+    macOS: "14.0"
+  createIntermediateGroups: true
+  groupSortPosition: top
+settings:
+  base:
+    MACOSX_DEPLOYMENT_TARGET: "14.0"
+    SDKROOT: macosx
+    SWIFT_VERSION: "5.0"
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGN_IDENTITY: "-"
+    CODE_SIGNING_REQUIRED: "YES"
+    CODE_SIGNING_ALLOWED: "YES"
+    ENABLE_HARDENED_RUNTIME: "NO"
+    CLANG_ENABLE_MODULES: "YES"
+    SWIFT_EMIT_LOC_STRINGS: "YES"
+    ENABLE_USER_SCRIPT_SANDBOXING: "NO"
+  configs:
+    Debug:
+      DEBUG_INFORMATION_FORMAT: dwarf
+      SWIFT_OPTIMIZATION_LEVEL: -Onone
+      SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG
+      ENABLE_TESTABILITY: "YES"
+      ONLY_ACTIVE_ARCH: "YES"
+      GCC_OPTIMIZATION_LEVEL: "0"
+      COPY_PHASE_STRIP: "NO"
+      ENABLE_NS_ASSERTIONS: "YES"
+      MTL_ENABLE_DEBUG_INFO: INCLUDE_SOURCE
+    Release:
+      DEBUG_INFORMATION_FORMAT: dwarf-with-dsym
+      SWIFT_OPTIMIZATION_LEVEL: -O
+      SWIFT_COMPILATION_MODE: wholemodule
+      ONLY_ACTIVE_ARCH: "NO"
+      COPY_PHASE_STRIP: "YES"
+      ENABLE_NS_ASSERTIONS: "NO"
+packages:
+  WayfinderCore:
+    path: Packages/WayfinderCore
+targets:
+  WayfinderApp:
+    type: application
+    platform: macOS
+    sources:
+      - path: WayfinderApp
+        excludes:
+          - Info.plist
+          - WayfinderApp.entitlements
+    dependencies:
+      - package: WayfinderCore
+        product: WayfinderCore
+    settings:
+      base:
+        PRODUCT_NAME: Wayfinder
+        PRODUCT_BUNDLE_IDENTIFIER: app.wayfinder.macos
+        PRODUCT_MODULE_NAME: WayfinderApp
+        INFOPLIST_FILE: WayfinderApp/Info.plist
+        GENERATE_INFOPLIST_FILE: "NO"
+        CODE_SIGN_ENTITLEMENTS: WayfinderApp/WayfinderApp.entitlements
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        COMBINE_HIDPI_IMAGES: "YES"
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES: "YES"
+        LD_RUNPATH_SEARCH_PATHS:
+          - $(inherited)
+          - "@executable_path/../Frameworks"
+  WayfinderCoreTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: Packages/WayfinderCore/Tests/WayfinderCoreTests
+    dependencies:
+      - package: WayfinderCore
+        product: WayfinderCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.wayfinder.coretests
+        GENERATE_INFOPLIST_FILE: "YES"
+        TEST_HOST: ""
+        BUNDLE_LOADER: ""
+        CODE_SIGN_ENTITLEMENTS: ""
+        ENABLE_TESTING_SEARCH_PATHS: "YES"
+        LD_RUNPATH_SEARCH_PATHS:
+          - $(inherited)
+          - "@loader_path/../Frameworks"
+          - "@loader_path/Frameworks"
+          - "$(TOOLCHAIN_DIR)/usr/lib/swift/macosx"
+  WayfinderUITests:
+    type: bundle.ui-testing
+    platform: macOS
+    sources:
+      - path: WayfinderUITests
+    dependencies:
+      - target: WayfinderApp
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.wayfinder.uitests
+        GENERATE_INFOPLIST_FILE: "YES"
+        TEST_TARGET_NAME: WayfinderApp
+schemes:
+  Wayfinder:
+    build:
+      targets:
+        WayfinderApp: all
+        WayfinderCoreTests: [test]
+        WayfinderUITests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - WayfinderCoreTests
+        - WayfinderUITests
+    profile:
+      config: Release
+    analyze:
+      config: Debug
+    archive:
+      config: Release

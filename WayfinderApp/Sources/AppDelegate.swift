@@ -1,0 +1,159 @@
+import AppKit
+import SwiftUI
+import WayfinderCore
+
+@main
+enum WayfinderMain {
+    static func main() {
+        LaunchTimer.markProcessMain()
+        let app = NSApplication.shared
+        let delegate = AppDelegate()
+        app.delegate = delegate
+        app.run()
+    }
+}
+
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    private var fileAccess: FileAccess?
+    private var homeURL = FileManager.default.homeDirectoryForCurrentUser
+    private var settings = ViewSettingsStore(store: UserDefaultsKeyValueStore())
+    private var windows: [MainWindowController] = []
+    private var settingsWindow: NSWindow?
+
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        NSApp.setActivationPolicy(.regular)
+        guard !shouldSkipInterface else { return }
+        configureServices()
+        MainMenu.install()
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        guard !shouldSkipInterface else { return }
+        openNewWindow(awaitingAccessRestore: true)
+        NSApp.activate()
+        LaunchTimer.markWindowVisible()
+        guard let fileAccess else { return }
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            _ = fileAccess.restorePersistedAccess()
+            DispatchQueue.main.async {
+                self?.windows.forEach { $0.reloadAfterAccessRestore() }
+            }
+        }
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        false
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !flag, fileAccess != nil {
+            openNewWindow(awaitingAccessRestore: false)
+        }
+        return true
+    }
+
+    @objc func newWindow(_ sender: Any?) {
+        openNewWindow(awaitingAccessRestore: false)
+    }
+
+    @objc func showSettings(_ sender: Any?) {
+        if settingsWindow == nil {
+            let host = NSHostingController(rootView: SettingsView(store: settings))
+            let window = NSWindow(contentViewController: host)
+            window.title = "Settings"
+            window.styleMask = [.titled, .closable]
+            window.setContentSize(NSSize(width: 480, height: 280))
+            window.isReleasedWhenClosed = false
+            settingsWindow = window
+        }
+        settingsWindow?.center()
+        settingsWindow?.makeKeyAndOrderFront(nil)
+        NSApp.activate()
+    }
+
+    @objc func showNavigationHelp(_ sender: Any?) {
+        let alert = NSAlert()
+        alert.messageText = "Moving around"
+        alert.informativeText = """
+        Back and Forward: ⌥← and ⌥→, or ⌘[ and ⌘]. Side mouse buttons do the same.
+        Up to the enclosing folder: ⌥↑ or ⌘↑.
+        Open the selection: Return or ⌥↓.
+        Home: the Home button, or ⌘⇧H.
+        Edit the path: ⌘L or ⌃L. Tab completes folder names. Escape cancels.
+        Show hidden files: ⌘⇧.
+        """
+        alert.runModal()
+    }
+
+    private var shouldSkipInterface: Bool {
+        let arguments = ProcessInfo.processInfo.arguments
+        if arguments.contains("--ui-testing") || arguments.contains("--fresh-access") {
+            return false
+        }
+        return ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+    }
+
+    private func configureServices() {
+        let arguments = ProcessInfo.processInfo.arguments
+        #if DEBUG
+        if arguments.contains("--ui-testing") {
+            homeURL = (try? DemoFixture.makeHome()) ?? FileManager.default.temporaryDirectory
+            fileAccess = DirectFileAccess()
+            settings = isolatedSettings()
+            return
+        }
+        if arguments.contains("--fresh-access") {
+            homeURL = FileManager.default.homeDirectoryForCurrentUser
+            fileAccess = SandboxedFileAccess(
+                persistence: InMemoryBookmarkPersistence(),
+                coder: SecurityScopedBookmarkCoder(),
+                alwaysAllowedRoots: []
+            )
+            settings = isolatedSettings()
+            return
+        }
+        #endif
+        homeURL = FileManager.default.homeDirectoryForCurrentUser
+        fileAccess = SandboxedFileAccess(
+            persistence: makeBookmarkPersistence(),
+            coder: SecurityScopedBookmarkCoder(),
+            alwaysAllowedRoots: sandboxContainerRoots()
+        )
+        settings = ViewSettingsStore(store: UserDefaultsKeyValueStore())
+    }
+
+    private func openNewWindow(awaitingAccessRestore: Bool) {
+        guard let fileAccess else { return }
+        let controller = MainWindowController(fileAccess: fileAccess, homeURL: homeURL, settings: settings)
+        controller.onClose = { [weak self, weak controller] in
+            self?.windows.removeAll { $0 === controller }
+        }
+        windows.append(controller)
+        controller.showWindow(nil)
+        controller.start(awaitingAccessRestore: awaitingAccessRestore)
+    }
+
+    private func isolatedSettings() -> ViewSettingsStore {
+        let name = "wayfinder.uitest"
+        let defaults = UserDefaults(suiteName: name) ?? .standard
+        defaults.removePersistentDomain(forName: name)
+        return ViewSettingsStore(store: UserDefaultsKeyValueStore(defaults: defaults))
+    }
+
+    private func makeBookmarkPersistence() -> BookmarkPersistence {
+        if let url = try? FileBookmarkPersistence.defaultFileURL() {
+            return FileBookmarkPersistence(fileURL: url)
+        }
+        return InMemoryBookmarkPersistence()
+    }
+
+    /// The sandbox container is readable without a user bookmark. Outside the sandbox
+    /// this returns nothing, so Home still goes through Grant Folder Access.
+    private func sandboxContainerRoots() -> [URL] {
+        guard ProcessInfo.processInfo.environment["APP_SANDBOX_CONTAINER_ID"] != nil,
+              let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else {
+            return []
+        }
+        return [support.deletingLastPathComponent().deletingLastPathComponent()]
+    }
+}
