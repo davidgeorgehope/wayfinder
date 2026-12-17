@@ -28,7 +28,9 @@ final class NavigationToolbarController: NSObject, NSToolbarDelegate {
         toolbar.delegate = self
         toolbar.displayMode = .iconOnly
         toolbar.allowsUserCustomization = true
-        toolbar.allowsDisplayModeCustomization = false
+        if #available(macOS 15.0, *) {
+            toolbar.allowsDisplayModeCustomization = false
+        }
         toolbar.autosavesConfiguration = true
     }
 

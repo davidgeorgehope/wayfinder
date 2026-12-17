@@ -53,13 +53,13 @@ final class DirectoryWatcher {
             release: nil,
             copyDescription: nil
         )
-        let flags: FSEventStreamCreateFlags = [.useCFTypes, .fileEvents]
+        let flags = FSEventStreamCreateFlags(kFSEventStreamCreateFlagUseCFTypes | kFSEventStreamCreateFlagFileEvents)
         guard let created = FSEventStreamCreate(
             nil,
             wayfinderFSEventsCallback,
             &context,
             [url.path] as CFArray,
-            kFSEventStreamEventIdSinceNow,
+            FSEventStreamEventId(kFSEventStreamEventIdSinceNow),
             0.3,
             flags
         ) else {

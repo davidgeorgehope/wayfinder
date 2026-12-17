@@ -63,7 +63,7 @@ final class DirectorySorterTests: XCTestCase {
             item("b.txt", size: 10, kind: "Text"),
             item("a.txt", size: 30, kind: "Text"),
             item("c.pdf", size: 20, kind: "PDF"),
-            item(".hidden", size: 1, hidden: true, kind: "Text")
+            item(".hidden", hidden: true, size: 1, kind: "Text")
         ]
 
         let bySize = DirectorySorter(foldersOnTop: false, key: .size, ascending: true, includeHidden: false)
