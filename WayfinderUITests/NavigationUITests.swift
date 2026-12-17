@@ -73,7 +73,7 @@ final class NavigationUITests: XCTestCase {
         XCTAssertTrue(row("Archive.zip").waitForExistence(timeout: 8))
         button("toolbar.home").click()
         XCTAssertTrue(row("Desktop").waitForExistence(timeout: 8))
-        XCTAssertTrue(button("sidebar.Home").exists)
+        XCTAssertTrue(app.descendants(matching: .any)["sidebar.Home"].waitForExistence(timeout: 2))
     }
 
     private func openFolder(_ name: String) {

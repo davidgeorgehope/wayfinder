@@ -116,6 +116,17 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         return cell
     }
 
+    func outlineView(_ outlineView: NSOutlineView, rowViewForItem item: Any) -> NSTableRowView? {
+        let identifier = NSUserInterfaceItemIdentifier("sidebar.row")
+        let rowView = outlineView.makeView(withIdentifier: identifier, owner: self) as? NSTableRowView ?? NSTableRowView()
+        rowView.identifier = identifier
+        if let row = item as? SidebarRow {
+            rowView.setAccessibilityIdentifier(row.accessibilityIdentifier)
+            rowView.setAccessibilityLabel(row.title)
+        }
+        return rowView
+    }
+
     func outlineViewSelectionDidChange(_ notification: Notification) {
         guard !suppressSelection else { return }
         let index = outline.selectedRow

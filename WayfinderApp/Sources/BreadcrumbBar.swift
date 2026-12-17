@@ -41,6 +41,17 @@ final class BreadcrumbBar: NSView, NSTextFieldDelegate {
         fatalError("init(coder:) is not used")
     }
 
+    var isEditing: Bool { editing }
+
+    /// Leave the text field and let the controller redraw the segments.
+    /// `show` ignores a same-folder update while editing, so this clears that flag first.
+    func cancelEditing() {
+        guard editing else { return }
+        editing = false
+        textField.isHidden = true
+        onCancel?()
+    }
+
     func show(segments: [PathSegment], currentURL: URL, resolver: PathResolver) {
         let sameFolder = self.currentURL?.representsSameLocation(as: currentURL) ?? false
         self.currentURL = currentURL
@@ -150,7 +161,7 @@ final class BreadcrumbBar: NSView, NSTextFieldDelegate {
             return true
         }
         if commandSelector == #selector(NSResponder.cancelOperation(_:)) {
-            onCancel?()
+            cancelEditing()
             return true
         }
         if commandSelector == #selector(NSResponder.insertTab(_:)) {
