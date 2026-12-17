@@ -33,4 +33,4 @@ Open `Wayfinder.xcodeproj`, or from the repository root:
 xcodebuild test -project Wayfinder.xcodeproj -scheme Wayfinder -destination 'platform=macOS'
 ```
 
-`Packages/WayfinderCore` is the Foundation library. `project.yml` describes the same targets for XcodeGen; the checked-in project is what CI builds on `macos-14`. After adding source files, `python3 scripts/generate_xcodeproj.py` rewrites that project. Debug builds are ad-hoc signed so this runs without a development team. App Store upload turns on Hardened Runtime with the distribution certificate.
+`Packages/WayfinderCore` is the Foundation library. `project.yml` describes the same targets for XcodeGen; the checked-in project is what CI builds. GitHub retired the `macos-14` runner, so the workflow runs on `macos-15` and still sets the deployment target to macOS 14. After adding source files, `python3 scripts/generate_xcodeproj.py` rewrites that project. Debug builds are ad-hoc signed so this runs without a development team. App Store upload turns on Hardened Runtime with the distribution certificate.

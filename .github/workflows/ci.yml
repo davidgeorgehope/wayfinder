@@ -16,7 +16,9 @@ concurrency:
 jobs:
   macos:
     name: Build and test
-    runs-on: macos-14
+    # GitHub retired the macos-14 runner image on 2026-11-02.
+    # The app still deploys to macOS 14; the job runs on the macos-15 image.
+    runs-on: macos-15
     timeout-minutes: 30
     steps:
       - name: Check out
@@ -31,7 +33,11 @@ jobs:
             /Applications/Xcode_16.2.app \
             /Applications/Xcode_16.1.app \
             /Applications/Xcode_16.app \
-            /Applications/Xcode_15.4.app
+            /Applications/Xcode_26.2.app \
+            /Applications/Xcode_26.1.app \
+            /Applications/Xcode_26.0.app \
+            /Applications/Xcode_26.app \
+            /Applications/Xcode.app
           do
             if [ -d "$app" ]; then
               sudo xcode-select -s "$app"
