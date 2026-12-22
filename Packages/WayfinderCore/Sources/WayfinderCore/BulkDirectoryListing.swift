@@ -57,10 +57,18 @@ enum BulkDirectoryListing {
         var attributes = attrlist()
         attributes.bitmapcount = u_short(ATTR_BIT_MAP_COUNT)
         attributes.commonattr = attrgroup_t(Self.mask(
-            ATTR_CMN_RETURNED_ATTRS, ATTR_CMN_NAME, ATTR_CMN_DEVID, ATTR_CMN_OBJTYPE, ATTR_CMN_FILEID
+            Self.u32(ATTR_CMN_RETURNED_ATTRS),
+            Self.u32(ATTR_CMN_NAME),
+            Self.u32(ATTR_CMN_DEVID),
+            Self.u32(ATTR_CMN_OBJTYPE),
+            Self.u32(ATTR_CMN_FILEID)
         ))
-        attributes.dirattr = attrgroup_t(Self.mask(ATTR_DIR_ALLOCSIZE))
-        attributes.fileattr = attrgroup_t(Self.mask(ATTR_FILE_LINKCOUNT, ATTR_FILE_ALLOCSIZE, ATTR_FILE_DATALENGTH))
+        attributes.dirattr = attrgroup_t(Self.u32(ATTR_DIR_ALLOCSIZE))
+        attributes.fileattr = attrgroup_t(Self.mask(
+            Self.u32(ATTR_FILE_LINKCOUNT),
+            Self.u32(ATTR_FILE_ALLOCSIZE),
+            Self.u32(ATTR_FILE_DATALENGTH)
+        ))
         attributes.forkattr = attrgroup_t(extendedForkMask)
 
         let buffer = UnsafeMutableRawPointer.allocate(byteCount: bufferSize, alignment: 8)
@@ -105,8 +113,13 @@ enum BulkDirectoryListing {
         return .posix(code)
     }
 
-    private static func mask<T: BinaryInteger>(_ bits: T...) -> UInt32 {
-        bits.reduce(0) { $0 | UInt32(truncatingIfNeeded: $1) }
+    /// Attribute constants are imported as a mix of `Int32` and `UInt32`.
+    private static func u32<T: BinaryInteger>(_ value: T) -> UInt32 {
+        UInt32(truncatingIfNeeded: value)
+    }
+
+    private static func mask(_ bits: UInt32...) -> UInt32 {
+        bits.reduce(0, |)
     }
 
     /// Extended common attributes are requested through `forkattr` when
@@ -130,15 +143,25 @@ enum BulkDirectoryListing {
         let fork = try cursor.read(UInt32.self)
         if volume != 0 { throw BulkDirectoryError.malformed }
 
-        let knownCommon = Self.mask(ATTR_CMN_RETURNED_ATTRS, ATTR_CMN_NAME, ATTR_CMN_DEVID, ATTR_CMN_OBJTYPE, ATTR_CMN_FILEID)
-        let knownDirectory = Self.mask(ATTR_DIR_ALLOCSIZE)
-        let knownFile = Self.mask(ATTR_FILE_LINKCOUNT, ATTR_FILE_ALLOCSIZE, ATTR_FILE_DATALENGTH)
+        let knownCommon = Self.mask(
+            Self.u32(ATTR_CMN_RETURNED_ATTRS),
+            Self.u32(ATTR_CMN_NAME),
+            Self.u32(ATTR_CMN_DEVID),
+            Self.u32(ATTR_CMN_OBJTYPE),
+            Self.u32(ATTR_CMN_FILEID)
+        )
+        let knownDirectory = Self.u32(ATTR_DIR_ALLOCSIZE)
+        let knownFile = Self.mask(
+            Self.u32(ATTR_FILE_LINKCOUNT),
+            Self.u32(ATTR_FILE_ALLOCSIZE),
+            Self.u32(ATTR_FILE_DATALENGTH)
+        )
         let knownFork = extendedForkMask
         if common & ~knownCommon != 0 || directory & ~knownDirectory != 0 || file & ~knownFile != 0 || fork & ~knownFork != 0 {
             throw BulkDirectoryError.malformed
         }
 
-        guard common & Self.mask(ATTR_CMN_NAME) != 0 else { throw BulkDirectoryError.malformed }
+        guard common & Self.u32(ATTR_CMN_NAME) != 0 else { throw BulkDirectoryError.malformed }
         let name = try cursor.readName()
         if name == "." || name == ".." { return nil }
         if name.isEmpty || name.contains("/") || name.contains("\0") {
@@ -146,32 +169,32 @@ enum BulkDirectoryListing {
         }
 
         var device: UInt64 = 0
-        if common & Self.mask(ATTR_CMN_DEVID) != 0 {
+        if common & Self.u32(ATTR_CMN_DEVID) != 0 {
             let raw = try cursor.read(Int32.self)
             device = UInt64(bitPattern: Int64(raw))
         }
         var objectType: UInt32 = 0
-        if common & Self.mask(ATTR_CMN_OBJTYPE) != 0 {
+        if common & Self.u32(ATTR_CMN_OBJTYPE) != 0 {
             objectType = try cursor.read(UInt32.self)
         }
         var inode: UInt64 = 0
-        if common & Self.mask(ATTR_CMN_FILEID) != 0 {
+        if common & Self.u32(ATTR_CMN_FILEID) != 0 {
             inode = try cursor.read(UInt64.self)
         }
 
         var allocated: Int64 = 0
         var logical: Int64 = 0
         var links = 1
-        if directory & Self.mask(ATTR_DIR_ALLOCSIZE) != 0 {
+        if directory & Self.u32(ATTR_DIR_ALLOCSIZE) != 0 {
             allocated = try cursor.read(Int64.self)
         }
-        if file & Self.mask(ATTR_FILE_LINKCOUNT) != 0 {
+        if file & Self.u32(ATTR_FILE_LINKCOUNT) != 0 {
             links = max(1, Int(try cursor.read(UInt32.self)))
         }
-        if file & Self.mask(ATTR_FILE_ALLOCSIZE) != 0 {
+        if file & Self.u32(ATTR_FILE_ALLOCSIZE) != 0 {
             allocated = try cursor.read(Int64.self)
         }
-        if file & Self.mask(ATTR_FILE_DATALENGTH) != 0 {
+        if file & Self.u32(ATTR_FILE_DATALENGTH) != 0 {
             logical = try cursor.read(Int64.self)
         }
 
