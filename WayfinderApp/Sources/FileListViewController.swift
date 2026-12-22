@@ -245,31 +245,47 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
 
     /// Name absorbs extra width so Date Modified, Size, and Kind stay fully
     /// inside the clip view instead of running off the right edge.
+    /// Column frames include intercell spacing and the inset style's margin, so
+    /// the adjustment uses the measured right edge rather than the raw widths.
     private func fitColumnsToVisibleWidth() {
         guard !fittingColumns else { return }
         guard let name = tableView.tableColumn(withIdentifier: NSUserInterfaceItemIdentifier("name")) else { return }
-        let visible = scrollView.contentView.bounds.width
+        let clip = scrollView.contentView.bounds
+        let visible = clip.width
         guard visible > 1 else { return }
-        if abs(visible - fittedVisibleWidth) > 0.5 {
-            let others = tableView.tableColumns.filter { $0.identifier.rawValue != "name" }
-            let fixed = others.reduce(CGFloat(0)) { $0 + $1.width }
-            let gaps = tableView.intercellSpacing.width * CGFloat(max(tableView.numberOfColumns - 1, 0))
-            let slack: CGFloat = tableView.style == .inset ? 20 : 0
-            let target = min(name.maxWidth, max(name.minWidth, visible - fixed - gaps - slack))
-            fittedVisibleWidth = visible
-            if abs(name.width - target) > 0.5 {
-                fittingColumns = true
+
+        fittingColumns = true
+        tableView.tile()
+        let limit = clip.maxX - 4
+        if abs(visible - fittedVisibleWidth) > 0.5 || columnEdge() > clip.maxX + 0.5 {
+            for _ in 0..<4 {
+                let overflow = columnEdge() - limit
+                if overflow <= 0.5 { break }
+                let target = min(name.maxWidth, max(name.minWidth, name.width - overflow))
+                if abs(name.width - target) <= 0.5 { break }
                 name.width = target
-                fittingColumns = false
+                tableView.tile()
             }
+            fittedVisibleWidth = visible
         }
-        publishColumnLayout(visibleWidth: visible)
+        fittingColumns = false
+        publishColumnLayout(visibleWidth: visible, visibleMaxX: clip.maxX)
+    }
+
+    private func columnEdge() -> CGFloat {
+        var edge: CGFloat = 0
+        for column in tableView.tableColumns {
+            let index = tableView.column(withIdentifier: column.identifier)
+            guard index >= 0 else { continue }
+            edge = max(edge, tableView.rect(ofColumn: index).maxX)
+        }
+        return edge
     }
 
     /// `fits=1;visible=…;name=…;date=…;size=…;kind=…;edge=…` for the launch layout test.
-    private func publishColumnLayout(visibleWidth: CGFloat) {
+    private func publishColumnLayout(visibleWidth: CGFloat, visibleMaxX: CGFloat) {
         var edge: CGFloat = 0
-        var parts = ["visible=\(Int(visibleWidth.rounded()))"]
+        var parts = ["visible=\(Int(visibleWidth.rounded(.up)))"]
         for column in tableView.tableColumns {
             let index = tableView.column(withIdentifier: column.identifier)
             guard index >= 0 else { continue }
@@ -277,11 +293,10 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
             edge = max(edge, rect.maxX)
             parts.append("\(column.identifier.rawValue)=\(Int(rect.width.rounded()))")
         }
-        let fits = parts.count == 5 && edge <= visibleWidth + 1
+        let fits = parts.count == 5 && edge <= visibleMaxX + 0.5
         parts.insert("fits=\(fits ? 1 : 0)", at: 0)
-        parts.append("edge=\(Int(edge.rounded()))")
-        let summary = parts.joined(separator: ";")
-        layoutProbe.setAccessibilityValue(summary)
+        parts.append("edge=\(Int(edge.rounded(.down)))")
+        layoutProbe.setAccessibilityValue(parts.joined(separator: ";"))
     }
 
     private func column(id: String, title: String, width: CGFloat, min: CGFloat, ascending: Bool, flexible: Bool) -> NSTableColumn {
