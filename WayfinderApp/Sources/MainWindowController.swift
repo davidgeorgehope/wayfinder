@@ -2,6 +2,17 @@ import AppKit
 import Quartz
 import WayfinderCore
 
+enum MainWindowMetrics {
+    static let defaultWidth: CGFloat = 1040
+    static let defaultHeight: CGFloat = 660
+    static let minimumWidth: CGFloat = 780
+    static let minimumHeight: CGFloat = 480
+    static let sidebarWidth: CGFloat = 188
+    static let sidebarMinimum: CGFloat = 168
+    static let sidebarMaximum: CGFloat = 220
+    static let contentMinimum: CGFloat = 520
+}
+
 final class MainWindowController: NSWindowController, NSWindowDelegate {
     var onClose: (() -> Void)?
 
@@ -27,6 +38,15 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     private var allItems: [DirectoryItem] = []
     private var loadToken = 0
     private var monitors: [Any] = []
+    private var scheduledFrameLock = false
+    private var didInstallAutosave = false
+    /// Captured before autosave is installed, so a collapse during setup cannot
+    /// be written out and then read back as the user's frame.
+    private let frameToRestore: NSRect?
+    private let shouldPinSidebar: Bool
+
+    private static let frameAutosaveName = "wayfinder.main.v2"
+    private static let splitAutosaveName = "wayfinder.split.v2"
 
     init(fileAccess: FileAccess, homeURL: URL, settings: ViewSettingsStore) {
         let canonicalHome = homeURL.canonicalForNavigation
@@ -35,16 +55,23 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         self.settings = settings
         history = NavigationHistory(current: NavigationSnapshot(url: canonicalHome))
         pathResolver = PathResolver(homeDirectory: canonicalHome)
+        frameToRestore = Self.runningUITest ? nil : Self.savedFrame()
+        shouldPinSidebar = Self.runningUITest || !Self.hasSavedSplit
         let window = WayfinderWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 1080, height: 700),
+            contentRect: NSRect(
+                x: 0,
+                y: 0,
+                width: MainWindowMetrics.defaultWidth,
+                height: MainWindowMetrics.defaultHeight
+            ),
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered,
             defer: false
         )
         super.init(window: window)
         window.title = "Wayfinder"
-        window.minSize = NSSize(width: 780, height: 480)
-        window.setFrameAutosaveName("wayfinder.main")
+        window.minSize = NSSize(width: MainWindowMetrics.minimumWidth, height: MainWindowMetrics.minimumHeight)
+        window.contentMinSize = NSSize(width: MainWindowMetrics.minimumWidth, height: 360)
         window.titleVisibility = .visible
         window.tabbingMode = .preferred
         window.collectionBehavior = [.fullScreenPrimary]
@@ -230,19 +257,118 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         onClose?()
     }
 
+    override func showWindow(_ sender: Any?) {
+        ensureDefaultFrame()
+        super.showWindow(sender)
+        ensureDefaultFrame()
+    }
+
+    private static var runningUITest: Bool {
+        let arguments = ProcessInfo.processInfo.arguments
+        return arguments.contains("--ui-testing") || arguments.contains("--fresh-access")
+    }
+
+    /// Assigning the split view as `contentViewController` collapses the frame
+    /// to `minSize` (the 780-wide window that clipped Size and Kind). Put the
+    /// designed frame back after that. A frame the user already saved under the
+    /// v2 autosave name is kept; UI tests always get the default.
+    private func ensureDefaultFrame() {
+        applyDesiredFrame()
+        pinSidebarIfNeeded()
+        guard !scheduledFrameLock else { return }
+        scheduledFrameLock = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.applyDesiredFrame()
+            self.pinSidebarIfNeeded()
+            self.installAutosaveIfNeeded()
+        }
+    }
+
+    private func applyDesiredFrame() {
+        guard let window else { return }
+        if let frameToRestore {
+            window.setFrame(frameToRestore, display: false)
+            return
+        }
+        applyDefaultFrame()
+    }
+
+    private static func savedFrame() -> NSRect? {
+        guard let value = UserDefaults.standard.string(forKey: "NSWindow Frame \(frameAutosaveName)") else {
+            return nil
+        }
+        let rect = NSRectFromString(value)
+        guard rect.width >= MainWindowMetrics.minimumWidth,
+              rect.height >= MainWindowMetrics.minimumHeight else {
+            return nil
+        }
+        return rect
+    }
+
+    private func installAutosaveIfNeeded() {
+        guard !didInstallAutosave, !Self.runningUITest, let window else { return }
+        didInstallAutosave = true
+        applyDesiredFrame()
+        pinSidebarIfNeeded()
+        window.setFrameAutosaveName(Self.frameAutosaveName)
+        if let split = window.contentViewController as? NSSplitViewController {
+            split.splitView.autosaveName = Self.splitAutosaveName
+        }
+        applyDesiredFrame()
+        pinSidebarIfNeeded()
+    }
+
+    private func applyDefaultFrame() {
+        guard let window else { return }
+        var size = NSSize(width: MainWindowMetrics.defaultWidth, height: MainWindowMetrics.defaultHeight)
+        let visible = (window.screen ?? NSScreen.main)?.visibleFrame
+        if let visible {
+            size.width = min(size.width, max(visible.width, MainWindowMetrics.minimumWidth))
+            size.height = min(size.height, max(visible.height, MainWindowMetrics.minimumHeight))
+        }
+        var frame = window.frame
+        frame.size = size
+        if let visible {
+            frame.origin.x = visible.midX - size.width / 2
+            frame.origin.y = visible.midY - size.height / 2
+        }
+        window.setFrame(frame, display: false)
+    }
+
+    private static var hasSavedSplit: Bool {
+        UserDefaults.standard.dictionaryRepresentation().keys.contains { $0.contains(splitAutosaveName) }
+    }
+
+    private func pinSidebarIfNeeded() {
+        guard shouldPinSidebar else { return }
+        pinSidebarWidth()
+    }
+
+    private func pinSidebarWidth() {
+        guard let split = window?.contentViewController as? NSSplitViewController else { return }
+        let width = min(MainWindowMetrics.sidebarWidth, MainWindowMetrics.sidebarMaximum)
+        split.splitView.setPosition(width, ofDividerAt: 0)
+    }
+
     private func configureContents() {
         guard let window else { return }
         let split = NSSplitViewController()
         split.splitView.isVertical = true
-        split.splitView.autosaveName = "wayfinder.split"
         let sidebarItem = NSSplitViewItem(sidebarWithViewController: sidebar)
-        sidebarItem.minimumThickness = 180
-        sidebarItem.maximumThickness = 280
+        sidebarItem.minimumThickness = MainWindowMetrics.sidebarMinimum
+        sidebarItem.maximumThickness = MainWindowMetrics.sidebarMaximum
         sidebarItem.canCollapse = true
         let contentItem = NSSplitViewItem(viewController: browser)
-        contentItem.minimumThickness = 420
+        contentItem.minimumThickness = MainWindowMetrics.contentMinimum
         split.addSplitViewItem(sidebarItem)
         split.addSplitViewItem(contentItem)
+        split.view.frame = NSRect(
+            x: 0,
+            y: 0,
+            width: MainWindowMetrics.defaultWidth,
+            height: MainWindowMetrics.defaultHeight
+        )
         window.contentViewController = split
 
         breadcrumb.frame = NSRect(x: 0, y: 0, width: 800, height: 36)
@@ -525,17 +651,22 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
 
     private func requestGrant() {
         let pending = history.current.url
-        let panel = NSOpenPanel()
-        panel.canChooseFiles = false
-        panel.canChooseDirectories = true
-        panel.canCreateDirectories = false
-        panel.allowsMultipleSelection = false
-        panel.prompt = "Grant Access"
-        panel.message = "Wayfinder will remember access to this folder."
-        panel.directoryURL = pending
+        let realHomeURL = homeURL
+        let openPanel = NSOpenPanel()
+        openPanel.canChooseFiles = false
+        openPanel.canChooseDirectories = true
+        openPanel.canCreateDirectories = false
+        openPanel.allowsMultipleSelection = false
+        openPanel.prompt = "Grant Access"
+        openPanel.message = "Wayfinder will remember access to this folder."
+        if pending.representsSameLocation(as: realHomeURL) {
+            openPanel.directoryURL = realHomeURL
+        } else {
+            openPanel.directoryURL = pending
+        }
         guard let window else { return }
-        panel.beginSheetModal(for: window) { [weak self] response in
-            let picked = panel.url
+        openPanel.beginSheetModal(for: window) { [weak self] response in
+            let picked = openPanel.url
             DispatchQueue.main.async {
                 guard let self, response == .OK, let picked else { return }
                 do {
