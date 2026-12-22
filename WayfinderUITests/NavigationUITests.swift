@@ -29,6 +29,7 @@ final class NavigationUITests: XCTestCase {
         XCTAssertTrue(row("Documents").waitForExistence(timeout: 8))
         XCTAssertTrue(row("Downloads").exists)
         XCTAssertTrue(row("Desktop").exists)
+        XCTAssertTrue(row("Desktop").isHittable, "The first row should sit below the column header")
     }
 
     func testBreadcrumbClickReturnsHome() {
@@ -177,6 +178,84 @@ final class NavigationUITests: XCTestCase {
         let any = app.descendants(matching: .any)["column.\(id)"]
         if any.exists { return any }
         return table.buttons[title]
+    }
+}
+
+final class SunburstUITests: XCTestCase {
+    private var app: XCUIApplication!
+
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+        app = XCUIApplication()
+        app.launchArguments = ["--ui-testing"]
+        app.launch()
+    }
+
+    override func tearDownWithError() throws {
+        app.terminate()
+        app = nil
+    }
+
+    func testToolbarTogglesSunburstDrillAndReturnsToList() {
+        XCTAssertTrue(app.tables["fileList"].waitForExistence(timeout: 8))
+        let modes = viewModeControl()
+        clickViewMode("Disk Space", index: 1, in: modes)
+
+        let sunburst = app.groups["sunburst.view"]
+        XCTAssertTrue(sunburst.waitForExistence(timeout: 8))
+        XCTAssertFalse(app.tables["fileList"].isHittable)
+        let center = app.staticTexts["sunburst.center"]
+        XCTAssertTrue(center.waitForExistence(timeout: 8))
+        let centerText = (center.value as? String) ?? center.label
+        XCTAssertTrue(centerText.contains("Home"), centerText)
+
+        let documents = app.buttons["sunburst.segment.Documents"]
+        XCTAssertTrue(documents.waitForExistence(timeout: 8))
+        let hittable = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == true"), object: documents)
+        XCTAssertEqual(XCTWaiter().wait(for: [hittable], timeout: 4), .completed)
+        documents.click()
+        XCTAssertTrue(app.buttons["breadcrumb.Documents"].waitForExistence(timeout: 8))
+        let drilled = app.staticTexts["sunburst.center"]
+        let showsDocuments = NSPredicate(block: { _, _ in
+            let text = (drilled.value as? String) ?? drilled.label
+            return text.contains("Documents")
+        })
+        XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: showsDocuments, object: nil)], timeout: 8), .completed)
+
+        app.buttons["toolbar.up"].click()
+        XCTAssertTrue(app.buttons["breadcrumb.Home"].waitForExistence(timeout: 8))
+
+        clickViewMode("List", index: 0, in: modes)
+        let listTable = app.tables["fileList"]
+        XCTAssertTrue(listTable.waitForExistence(timeout: 8))
+        XCTAssertTrue(listTable.isHittable)
+        XCTAssertTrue(listTable.staticTexts["Documents"].waitForExistence(timeout: 8))
+        XCTAssertTrue(listTable.staticTexts["Desktop"].isHittable)
+    }
+
+    private func viewModeControl() -> XCUIElement {
+        let control = app.descendants(matching: .any)["toolbar.viewMode"]
+        XCTAssertTrue(control.waitForExistence(timeout: 8), app.debugDescription)
+        return control
+    }
+
+    private func clickViewMode(_ title: String, index: Int, in control: XCUIElement) {
+        let candidates = [
+            control.buttons[title],
+            control.radioButtons[title],
+            app.radioButtons[title],
+            app.buttons[title]
+        ]
+        for candidate in candidates where candidate.exists {
+            candidate.click()
+            return
+        }
+        let segment = control.descendants(matching: .any).element(boundBy: index)
+        if segment.exists {
+            segment.click()
+            return
+        }
+        control.coordinate(withNormalizedOffset: CGVector(dx: index == 0 ? 0.28 : 0.72, dy: 0.5)).click()
     }
 }
 

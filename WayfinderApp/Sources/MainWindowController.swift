@@ -1,4 +1,5 @@
 import AppKit
+import Quartz
 import WayfinderCore
 
 enum MainWindowMetrics {
@@ -23,6 +24,15 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     private let toolbarController = NavigationToolbarController()
     private let sidebar = SidebarViewController()
     private let fileList = FileListViewController()
+    private let sunburst = SunburstViewController()
+    private lazy var browser = BrowserContainerViewController(fileList: fileList, sunburst: sunburst)
+    private let diskScanner = DiskUsageScanner()
+    private var viewMode: BrowserViewMode = .list
+    private var diskTransition: SunburstTransition = .instant
+    private var forceDiskScan = false
+    private var diskScanTask: Task<Void, Never>?
+    private var diskScanToken = 0
+    private var activeDiskURL: URL?
     private let breadcrumb = BreadcrumbBar()
     private let watcher = DirectoryWatcher()
     private var allItems: [DirectoryItem] = []
@@ -117,6 +127,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
 
     @objc func goBack(_ sender: Any?) {
         guard history.canGoBack else { return }
+        diskTransition = .jump
         capturePresentation()
         _ = history.goBack()
         loadCurrent(restore: history.current)
@@ -124,6 +135,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
 
     @objc func goForward(_ sender: Any?) {
         guard history.canGoForward else { return }
+        diskTransition = .jump
         capturePresentation()
         _ = history.goForward()
         loadCurrent(restore: history.current)
@@ -131,6 +143,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
 
     @objc func goUp(_ sender: Any?) {
         guard history.current.url.canonicalForNavigation.path != "/" else { return }
+        diskTransition = .ascend
         capturePresentation()
         guard history.goUp() != nil else { return }
         loadCurrent(restore: history.current)
@@ -185,7 +198,19 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         NotificationCenter.default.post(name: .wayfinderViewSettingsChanged, object: settings)
     }
 
+    @objc func showAsList(_ sender: Any?) {
+        setViewMode(.list)
+    }
+
+    @objc func toggleDiskSpace(_ sender: Any?) {
+        setViewMode(viewMode == .disk ? .list : .disk)
+    }
+
     @objc func reload(_ sender: Any?) {
+        if viewMode == .disk {
+            forceDiskScan = true
+            diskTransition = .rescan
+        }
         reloadCurrent()
     }
 
@@ -211,12 +236,19 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
             return true
         case #selector(useDefaultFolderView(_:)):
             return settings.hasOverride(for: history.current.url)
+        case #selector(showAsList(_:)):
+            menuItem.state = viewMode == .list ? .on : .off
+            return true
+        case #selector(toggleDiskSpace(_:)):
+            menuItem.state = viewMode == .disk ? .on : .off
+            return true
         default:
             return true
         }
     }
 
     func windowWillClose(_ notification: Notification) {
+        cancelDiskScan()
         watcher.stop()
         monitors.forEach(NSEvent.removeMonitor)
         monitors.removeAll()
@@ -327,7 +359,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         sidebarItem.minimumThickness = MainWindowMetrics.sidebarMinimum
         sidebarItem.maximumThickness = MainWindowMetrics.sidebarMaximum
         sidebarItem.canCollapse = true
-        let contentItem = NSSplitViewItem(viewController: fileList)
+        let contentItem = NSSplitViewItem(viewController: browser)
         contentItem.minimumThickness = MainWindowMetrics.contentMinimum
         split.addSplitViewItem(sidebarItem)
         split.addSplitViewItem(contentItem)
@@ -359,6 +391,22 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         toolbarController.onUp = { [weak self] in self?.goUp(nil) }
         toolbarController.onHome = { [weak self] in self?.goHome(nil) }
         toolbarController.onToggleHidden = { [weak self] in self?.toggleHiddenFiles(nil) }
+        toolbarController.onViewMode = { [weak self] disk in
+            self?.setViewMode(disk ? .disk : .list)
+        }
+        sunburst.onOpenFolder = { [weak self] url in
+            self?.openFolder(url, transition: .drill(url))
+        }
+        sunburst.onGoUp = { [weak self] in self?.goUp(nil) }
+        sunburst.onReveal = { [weak self] url, selectItem in
+            self?.reveal(url, selectItem: selectItem)
+        }
+        sunburst.onQuickLook = { [weak self] url in self?.quickLook(url) }
+        sunburst.onTrash = { [weak self] url in self?.moveToTrash(url) }
+        sunburst.onCancel = { [weak self] in self?.cancelDiskScan() }
+        sunburst.onRescan = { [weak self] in self?.reload(nil) }
+        sunburst.homeURL = homeURL
+        sunburst.onGrant = { [weak self] in self?.requestGrant() }
 
         sidebar.onSelect = { [weak self] url in
             self?.openFolder(url)
@@ -471,10 +519,21 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
             toggleHiddenFiles(nil)
             return nil
         }
+        if event.keyCode == 96, flags.isEmpty {
+            reload(nil)
+            return nil
+        }
+        if raw == " ", flags.isEmpty, viewMode == .disk {
+            if let url = sunburst.quickLookTarget() {
+                quickLook(url)
+            }
+            return nil
+        }
         return event
     }
 
-    private func openFolder(_ url: URL) {
+    private func openFolder(_ url: URL, transition: SunburstTransition = .jump) {
+        diskTransition = transition
         let canonical = url.canonicalForNavigation
         if canonical.representsSameLocation(as: history.current.url) {
             reloadCurrent()
@@ -503,14 +562,25 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         if fileAccess.accessStatus(for: url) == .needsGrant {
             allItems = []
             watcher.stop()
+            cancelDiskScan()
             window?.representedURL = nil
-            fileList.showGrant(title: grantTitle(for: url), message: grantMessage(for: url))
+            let title = grantTitle(for: url)
+            let message = grantMessage(for: url)
+            fileList.showGrant(title: title, message: message)
+            sunburst.showGrant(title: title, message: message)
             return
         }
 
         window?.representedURL = url
         fileList.beginLoading()
         watchCurrentIfGranted()
+        if viewMode == .disk {
+            startDiskScan()
+        } else {
+            diskTransition = .jump
+            forceDiskScan = false
+            cancelDiskScan()
+        }
         let access = fileAccess
         Task {
             let result: Result<[DirectoryItem], Error>
@@ -674,6 +744,199 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
             up: history.current.url.canonicalForNavigation.path != "/",
             hiddenShown: settings.showHiddenFiles
         )
+        toolbarController.setDiskSpaceSelected(viewMode == .disk)
+    }
+
+    private func setViewMode(_ mode: BrowserViewMode) {
+        guard viewMode != mode else {
+            toolbarController.setDiskSpaceSelected(mode == .disk)
+            return
+        }
+        viewMode = mode
+        toolbarController.setDiskSpaceSelected(mode == .disk)
+        browser.show(mode)
+        if mode == .disk {
+            if fileAccess.accessStatus(for: history.current.url) == .needsGrant {
+                sunburst.showGrant(title: grantTitle(for: history.current.url), message: grantMessage(for: history.current.url))
+            } else {
+                diskTransition = .instant
+                startDiskScan()
+            }
+            sunburst.focus()
+        } else {
+            fileList.focusList()
+        }
+    }
+
+    private func startDiskScan() {
+        let url = history.current.url
+        let transition = diskTransition
+        let force = forceDiskScan
+        diskTransition = .jump
+        forceDiskScan = false
+        guard fileAccess.accessStatus(for: url) == .granted else {
+            sunburst.showGrant(title: grantTitle(for: url), message: grantMessage(for: url))
+            return
+        }
+        if !force, let cached = diskScanner.instantSnapshot(for: url) {
+            sunburst.setScanning(false)
+            sunburst.show(snapshot: cached, transition: transition == .rescan ? .instant : transition)
+            activeDiskURL = nil
+            return
+        }
+        if !force, activeDiskURL?.representsSameLocation(as: url) == true {
+            sunburst.setScanning(true)
+            return
+        }
+        diskScanToken += 1
+        let token = diskScanToken
+        activeDiskURL = url
+        if force {
+            diskScanner.invalidate(url)
+        }
+        let animateRescan = force && sunburst.isShowing(url)
+        sunburst.setScanning(true)
+        diskScanTask?.cancel()
+        diskScanner.cancel()
+        let stream = diskScanner.scan(root: url)
+        diskScanTask = Task { [weak self] in
+            for await snapshot in stream {
+                if Task.isCancelled { break }
+                DispatchQueue.main.async {
+                    guard let self, token == self.diskScanToken else { return }
+                    if snapshot.wasCancelled {
+                        self.sunburst.setScanning(false)
+                        if self.activeDiskURL?.representsSameLocation(as: url) == true {
+                            self.activeDiskURL = nil
+                        }
+                        return
+                    }
+                    if snapshot.rootIsMissing {
+                        self.sunburst.showFailure("This folder can't be read.")
+                        self.sunburst.setScanning(false)
+                        self.activeDiskURL = nil
+                        return
+                    }
+                    self.sunburst.noteScanProgress(snapshot.scannedEntryCount)
+                    if snapshot.isComplete {
+                        self.activeDiskURL = nil
+                        self.sunburst.setScanning(false)
+                        let style: SunburstTransition = animateRescan ? .rescan : transition
+                        self.sunburst.show(snapshot: snapshot, transition: style)
+                    } else if animateRescan {
+                        return
+                    } else {
+                        self.sunburst.show(snapshot: snapshot, transition: transition)
+                    }
+                }
+            }
+        }
+    }
+
+    private func cancelDiskScan() {
+        diskScanToken += 1
+        activeDiskURL = nil
+        diskScanTask?.cancel()
+        diskScanTask = nil
+        diskScanner.cancel()
+        sunburst.setScanning(false)
+    }
+
+    private func reveal(_ url: URL, selectItem: Bool) {
+        if !selectItem {
+            setViewMode(.list)
+            if !url.representsSameLocation(as: history.current.url) {
+                openFolder(url)
+            } else {
+                fileList.focusList()
+            }
+            return
+        }
+        let parent = url.deletingLastPathComponent().canonicalForNavigation
+        viewMode = .list
+        toolbarController.setDiskSpaceSelected(false)
+        browser.show(.list)
+        if parent.representsSameLocation(as: history.current.url), fileList.isBrowsing {
+            fileList.restore(selected: [url], scroll: 0, scrollSelectionIntoView: true)
+            fileList.focusList()
+            return
+        }
+        capturePresentation()
+        history.navigate(to: NavigationSnapshot(
+            url: parent,
+            selectedItemURLs: [url],
+            scrollOffset: 0,
+            scrollsSelectionIntoView: true
+        ))
+        loadCurrent(restore: history.current)
+    }
+
+    private func quickLook(_ url: URL) {
+        sunburst.prepareQuickLook(url)
+        window?.makeFirstResponder(sunburst.canvasView)
+        guard let panel = QLPreviewPanel.shared() else { return }
+        if panel.isVisible {
+            panel.reloadData()
+        } else {
+            panel.makeKeyAndOrderFront(nil)
+        }
+    }
+
+    private func moveToTrash(_ url: URL) {
+        let original = url
+        let removingCurrent = original.representsSameLocation(as: history.current.url)
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            var resulting: NSURL?
+            do {
+                try FileManager.default.trashItem(at: original, resultingItemURL: &resulting)
+            } catch {
+                DispatchQueue.main.async {
+                    self?.sunburst.showStatus(error.localizedDescription)
+                }
+                return
+            }
+            let trashed = resulting as URL?
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.window?.undoManager?.registerUndo(withTarget: self) { target in
+                    target.restoreTrashedItem(trashed, to: original)
+                }
+                self.window?.undoManager?.setActionName("Move to Trash")
+                self.diskScanner.invalidate(original.deletingLastPathComponent())
+                if removingCurrent {
+                    self.forceDiskScan = true
+                    self.diskTransition = .ascend
+                    self.goUp(nil)
+                } else if self.viewMode == .disk {
+                    self.forceDiskScan = true
+                    self.diskTransition = .rescan
+                    self.loadCurrent(restore: self.history.current)
+                }
+            }
+        }
+    }
+
+    private func restoreTrashedItem(_ trashed: URL?, to original: URL) {
+        guard let trashed else { return }
+        do {
+            try FileManager.default.createDirectory(
+                at: original.deletingLastPathComponent(),
+                withIntermediateDirectories: true
+            )
+            try FileManager.default.moveItem(at: trashed, to: original)
+        } catch {
+            sunburst.showStatus("Couldn't put the item back.")
+            return
+        }
+        window?.undoManager?.registerUndo(withTarget: self) { target in
+            target.moveToTrash(original)
+        }
+        window?.undoManager?.setActionName("Move to Trash")
+        diskScanner.invalidate(original.deletingLastPathComponent())
+        guard viewMode == .disk else { return }
+        forceDiskScan = true
+        diskTransition = .rescan
+        loadCurrent(restore: history.current)
     }
 
     private func grantTitle(for url: URL) -> String {
