@@ -82,6 +82,7 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         retryButton.isHidden = true
         emptyLabel.isHidden = !items.isEmpty
         updateStatus()
+        revealFirstRowBelowHeader(force: true)
     }
 
     func showGrant(title: String, message: String) {
@@ -115,7 +116,7 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
             guard items.indices.contains(row) else { return nil }
             return items[row].url
         }
-        return (selected, Double(scrollView.contentView.bounds.origin.y))
+        return (selected, Double(max(0, scrollView.contentView.bounds.origin.y - topScrollY())))
     }
 
     func restore(selected: [URL], scroll: Double, scrollSelectionIntoView: Bool) {
@@ -236,6 +237,7 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         scrollView.hasHorizontalScroller = false
         scrollView.autohidesScrollers = true
         scrollView.drawsBackground = false
+        scrollView.automaticallyAdjustsContentInsets = true
         scrollView.translatesAutoresizingMaskIntoConstraints = false
         scrollView.setAccessibilityIdentifier("fileList.scroll")
     }
@@ -243,6 +245,9 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
     override func viewDidLayout() {
         super.viewDidLayout()
         fitColumnsToVisibleWidth()
+        if state == .browsing, scrollView.contentView.bounds.origin.y <= topScrollY() + 0.5 {
+            revealFirstRowBelowHeader(force: false)
+        }
     }
 
     /// Name absorbs extra width so Date Modified, Size, and Kind stay fully
@@ -469,9 +474,52 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         guard state == .browsing else { return }
         let clip = scrollView.contentView
         var origin = clip.bounds.origin
-        origin.y = max(0, CGFloat(scroll))
+        origin.y = topScrollY() + max(0, CGFloat(scroll))
+        origin = clip.constrainBoundsRect(NSRect(origin: origin, size: clip.bounds.size)).origin
         clip.scroll(to: origin)
         scrollView.reflectScrolledClipView(clip)
+        if scroll <= 0.5 {
+            revealFirstRowBelowHeader(force: true)
+        }
+    }
+
+    /// Floating headers and automatic content insets rest at a negative clip
+    /// origin. Scrolling to y = 0 tucks row 0 under the column titles.
+    private func topScrollY() -> CGFloat {
+        let clip = scrollView.contentView
+        let proposed = NSRect(
+            x: clip.bounds.origin.x,
+            y: -scrollView.contentInsets.top,
+            width: max(clip.bounds.width, 1),
+            height: max(clip.bounds.height, 1)
+        )
+        return clip.constrainBoundsRect(proposed).origin.y
+    }
+
+    private func revealFirstRowBelowHeader(force: Bool) {
+        guard state == .browsing, tableView.numberOfRows > 0 else { return }
+        tableView.layoutSubtreeIfNeeded()
+        if !force, !firstRowOverlapsHeader() { return }
+        let clip = scrollView.contentView
+        var origin = clip.bounds.origin
+        origin.y = topScrollY()
+        origin = clip.constrainBoundsRect(NSRect(origin: origin, size: clip.bounds.size)).origin
+        clip.scroll(to: origin)
+        scrollView.reflectScrolledClipView(clip)
+        if firstRowOverlapsHeader() {
+            tableView.scrollRowToVisible(0)
+            origin = clip.bounds.origin
+            origin.y = min(origin.y, topScrollY())
+            clip.scroll(to: origin)
+            scrollView.reflectScrolledClipView(clip)
+        }
+    }
+
+    private func firstRowOverlapsHeader() -> Bool {
+        guard let header = tableView.headerView, tableView.numberOfRows > 0 else { return false }
+        let headerFrame = header.convert(header.bounds, to: scrollView)
+        let rowFrame = tableView.convert(tableView.rect(ofRow: 0), to: scrollView)
+        return rowFrame.intersects(headerFrame.insetBy(dx: 0, dy: 0.5))
     }
 
     private func updateStatus() {

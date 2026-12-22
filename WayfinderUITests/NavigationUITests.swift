@@ -29,6 +29,7 @@ final class NavigationUITests: XCTestCase {
         XCTAssertTrue(row("Documents").waitForExistence(timeout: 8))
         XCTAssertTrue(row("Downloads").exists)
         XCTAssertTrue(row("Desktop").exists)
+        XCTAssertTrue(row("Desktop").isHittable, "The first row should sit below the column header")
     }
 
     func testBreadcrumbClickReturnsHome() {
@@ -197,14 +198,8 @@ final class SunburstUITests: XCTestCase {
 
     func testToolbarTogglesSunburstDrillAndReturnsToList() {
         XCTAssertTrue(app.tables["fileList"].waitForExistence(timeout: 8))
-        let modes = app.segmentedControls["toolbar.viewMode"]
-        XCTAssertTrue(modes.waitForExistence(timeout: 8))
-        let diskSpace = modes.buttons["Disk Space"]
-        if diskSpace.waitForExistence(timeout: 2) {
-            diskSpace.click()
-        } else {
-            modes.buttons.element(boundBy: 1).click()
-        }
+        let modes = viewModeControl()
+        clickViewMode("Disk Space", index: 1, in: modes)
 
         let sunburst = app.groups["sunburst.view"]
         XCTAssertTrue(sunburst.waitForExistence(timeout: 8))
@@ -212,7 +207,7 @@ final class SunburstUITests: XCTestCase {
         let center = app.staticTexts["sunburst.center"]
         XCTAssertTrue(center.waitForExistence(timeout: 8))
         let centerText = (center.value as? String) ?? center.label
-        XCTAssertTrue(centerText.contains("WayfinderUITestHome"))
+        XCTAssertTrue(centerText.contains("Home"), centerText)
 
         let documents = app.buttons["sunburst.segment.Documents"]
         XCTAssertTrue(documents.waitForExistence(timeout: 8))
@@ -230,16 +225,37 @@ final class SunburstUITests: XCTestCase {
         app.buttons["toolbar.up"].click()
         XCTAssertTrue(app.buttons["breadcrumb.Home"].waitForExistence(timeout: 8))
 
-        let list = modes.buttons["List"]
-        if list.waitForExistence(timeout: 2) {
-            list.click()
-        } else {
-            modes.buttons.element(boundBy: 0).click()
-        }
+        clickViewMode("List", index: 0, in: modes)
         let listTable = app.tables["fileList"]
         XCTAssertTrue(listTable.waitForExistence(timeout: 8))
         XCTAssertTrue(listTable.isHittable)
         XCTAssertTrue(listTable.staticTexts["Documents"].waitForExistence(timeout: 8))
+        XCTAssertTrue(listTable.staticTexts["Desktop"].isHittable)
+    }
+
+    private func viewModeControl() -> XCUIElement {
+        let control = app.descendants(matching: .any)["toolbar.viewMode"]
+        XCTAssertTrue(control.waitForExistence(timeout: 8), app.debugDescription)
+        return control
+    }
+
+    private func clickViewMode(_ title: String, index: Int, in control: XCUIElement) {
+        let candidates = [
+            control.buttons[title],
+            control.radioButtons[title],
+            app.radioButtons[title],
+            app.buttons[title]
+        ]
+        for candidate in candidates where candidate.exists {
+            candidate.click()
+            return
+        }
+        let segment = control.descendants(matching: .any).element(boundBy: index)
+        if segment.exists {
+            segment.click()
+            return
+        }
+        control.coordinate(withNormalizedOffset: CGVector(dx: index == 0 ? 0.28 : 0.72, dy: 0.5)).click()
     }
 }
 

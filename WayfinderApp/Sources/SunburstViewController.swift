@@ -38,6 +38,9 @@ final class SunburstViewController: NSViewController {
     private var unreadablePaths: [URL] = []
     private var rootURL: URL?
     private var scanning = false
+    var homeURL: URL? {
+        didSet { canvas.homeURL = homeURL }
+    }
 
     var canvasView: NSView { canvas }
     var hasChart: Bool { canvas.hasChart }

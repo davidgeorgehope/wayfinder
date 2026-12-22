@@ -17,6 +17,7 @@ final class SunburstView: NSView, QLPreviewPanelDataSource, QLPreviewPanelDelega
     private(set) var rootNode: SunburstNode?
     private var chart: SunburstLayout?
     private var snapshotRoot: URL?
+    var homeURL: URL?
     private var hoveredID: String?
     private var selectedID: String?
     private var quickLookURL: URL?
@@ -195,7 +196,7 @@ final class SunburstView: NSView, QLPreviewPanelDataSource, QLPreviewPanelDelega
         displayLinkTimer?.invalidate()
         chart = next
         rootNode = next.center.node
-        centerLabels.apply(next.center.node)
+        centerLabels.apply(next.center.node, title: centerTitle(for: next.center.node))
         rebuildSegmentButtons()
         needsDisplay = true
         needsLayout = true
@@ -352,6 +353,7 @@ final class SunburstView: NSView, QLPreviewPanelDataSource, QLPreviewPanelDelega
                 context.setLineWidth(hovered ? 2 : 1)
                 context.strokePath()
             }
+            drawWedgeLabel(arc.node.name, startAngle: 0, endAngle: 2 * Double.pi, inner: inner, outer: outer, center: center, fill: color)
             return
         }
         let gap = min(0.012, span * 0.08)
@@ -370,6 +372,7 @@ final class SunburstView: NSView, QLPreviewPanelDataSource, QLPreviewPanelDelega
             context.setLineWidth(hovered ? 2 : 1)
             context.strokePath()
         }
+        drawWedgeLabel(arc.node.name, startAngle: start, endAngle: end, inner: inner, outer: outer, center: center, fill: color)
     }
 
     private func drawCenter(center: CGPoint, radius: CGFloat, in context: CGContext) {
@@ -396,6 +399,92 @@ final class SunburstView: NSView, QLPreviewPanelDataSource, QLPreviewPanelDelega
 
     private var strokeColor: NSColor {
         isDark ? NSColor.white.withAlphaComponent(0.92) : NSColor.black.withAlphaComponent(0.55)
+    }
+
+    private func centerTitle(for node: SunburstNode) -> String {
+        if let homeURL, node.url.representsSameLocation(as: homeURL) {
+            return "Home"
+        }
+        return node.name
+    }
+
+    /// Places a high-contrast name in wedges wide and deep enough to read.
+    /// Thin rings and narrow slices stay unlabeled so the chart stays clear.
+    private func drawWedgeLabel(
+        _ name: String,
+        startAngle: Double,
+        endAngle: Double,
+        inner: CGFloat,
+        outer: CGFloat,
+        center: CGPoint,
+        fill: NSColor
+    ) {
+        let span = endAngle - startAngle
+        let thickness = outer - inner
+        let midRadius = (inner + outer) / 2
+        let arcWidth = CGFloat(span) * midRadius
+        guard thickness >= 18, arcWidth >= 44, !name.isEmpty else { return }
+
+        let fontSize: CGFloat = thickness >= 28 && arcWidth >= 72 ? 11 : 10
+        let font = NSFont.systemFont(ofSize: fontSize, weight: .semibold)
+        let maxWidth = min(arcWidth - 10, max(36, arcWidth * 0.82))
+        guard let label = fittedLabel(name, font: font, maxWidth: maxWidth) else { return }
+
+        let colors = wedgeLabelColors(on: fill)
+        let shadow = NSShadow()
+        shadow.shadowColor = colors.shadow
+        shadow.shadowBlurRadius = 1.5
+        shadow.shadowOffset = .zero
+        let attributes: [NSAttributedString.Key: Any] = [
+            .font: font,
+            .foregroundColor: colors.text,
+            .shadow: shadow
+        ]
+        let size = (label as NSString).size(withAttributes: attributes)
+        guard size.width <= maxWidth + 0.5, size.height <= thickness - 4 else { return }
+
+        let midAngle = (startAngle + endAngle) / 2
+        let point = CGPoint(
+            x: center.x + CGFloat(sin(midAngle)) * midRadius,
+            y: center.y + CGFloat(cos(midAngle)) * midRadius
+        )
+        let rect = NSRect(
+            x: point.x - size.width / 2,
+            y: point.y - size.height / 2,
+            width: size.width,
+            height: size.height
+        )
+        (label as NSString).draw(in: rect, withAttributes: attributes)
+    }
+
+    private func fittedLabel(_ text: String, font: NSFont, maxWidth: CGFloat) -> String? {
+        let attributes: [NSAttributedString.Key: Any] = [.font: font]
+        if (text as NSString).size(withAttributes: attributes).width <= maxWidth {
+            return text
+        }
+        var stem = text
+        while stem.count > 1 {
+            stem.removeLast()
+            let candidate = stem.trimmingCharacters(in: .whitespaces) + "…"
+            if (candidate as NSString).size(withAttributes: attributes).width <= maxWidth {
+                return candidate
+            }
+        }
+        return nil
+    }
+
+    private func wedgeLabelColors(on fill: NSColor) -> (text: NSColor, shadow: NSColor) {
+        let converted = fill.usingColorSpace(.sRGB)
+        let luminance: CGFloat
+        if let converted {
+            luminance = 0.2126 * converted.redComponent + 0.7152 * converted.greenComponent + 0.0722 * converted.blueComponent
+        } else {
+            luminance = 0
+        }
+        if luminance > 0.62 {
+            return (NSColor.black.withAlphaComponent(0.88), NSColor.white.withAlphaComponent(0.55))
+        }
+        return (NSColor.white, NSColor.black.withAlphaComponent(0.45))
     }
 
     override func layout() {
@@ -655,8 +744,11 @@ private final class CenterSummaryView: NSView {
         super.init(frame: frameRect)
         titleField.alignment = .center
         titleField.font = .systemFont(ofSize: 13, weight: .semibold)
-        titleField.lineBreakMode = .byTruncatingTail
+        titleField.lineBreakMode = .byWordWrapping
         titleField.maximumNumberOfLines = 2
+        titleField.cell?.wraps = true
+        titleField.cell?.isScrollable = false
+        titleField.cell?.truncatesLastVisibleLine = true
         titleField.setAccessibilityIdentifier("sunburst.center")
         detailField.alignment = .center
         detailField.font = .systemFont(ofSize: 11)
@@ -683,10 +775,42 @@ private final class CenterSummaryView: NSView {
         fatalError("init(coder:) is not used")
     }
 
-    func apply(_ node: SunburstNode) {
-        titleField.stringValue = node.name
-        titleField.setAccessibilityValue(node.name)
+    private var pendingTitle = ""
+
+    func apply(_ node: SunburstNode, title: String) {
+        pendingTitle = title
+        titleField.stringValue = title
+        titleField.setAccessibilityValue(title)
+        titleField.setAccessibilityLabel(title)
         detailField.stringValue = "\(DiskUsageFormatting.size(node.allocatedSize))\n\(DiskUsageFormatting.items(node.itemCount))"
+        fitTitle()
+    }
+
+    override func layout() {
+        super.layout()
+        fitTitle()
+    }
+
+    private func fitTitle() {
+        let title = pendingTitle.isEmpty ? titleField.stringValue : pendingTitle
+        guard !title.isEmpty else { return }
+        let width = max(24, bounds.width - 12)
+        titleField.preferredMaxLayoutWidth = width
+        var size: CGFloat = 13
+        while size >= 9 {
+            let font = NSFont.systemFont(ofSize: size, weight: .semibold)
+            titleField.font = font
+            let rect = (title as NSString).boundingRect(
+                with: NSSize(width: width, height: 36),
+                options: [.usesLineFragmentOrigin, .usesFontLeading],
+                attributes: [.font: font]
+            )
+            if rect.height <= 32, rect.width <= width + 1 {
+                break
+            }
+            size -= 0.5
+        }
+        titleField.stringValue = title
     }
 
     override func hitTest(_ point: NSPoint) -> NSView? {

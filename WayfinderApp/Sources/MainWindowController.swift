@@ -405,6 +405,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         sunburst.onTrash = { [weak self] url in self?.moveToTrash(url) }
         sunburst.onCancel = { [weak self] in self?.cancelDiskScan() }
         sunburst.onRescan = { [weak self] in self?.reload(nil) }
+        sunburst.homeURL = homeURL
         sunburst.onGrant = { [weak self] in self?.requestGrant() }
 
         sidebar.onSelect = { [weak self] url in

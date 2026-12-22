@@ -167,8 +167,11 @@ final class NavigationToolbarController: NSObject, NSToolbarDelegate {
         control.font = .systemFont(ofSize: 13, weight: .medium)
         control.target = self
         control.action = #selector(viewModeChanged)
+        control.identifier = NSUserInterfaceItemIdentifier("toolbar.viewMode")
+        control.setAccessibilityElement(true)
         control.setAccessibilityIdentifier("toolbar.viewMode")
         control.setAccessibilityLabel("View")
+        control.setAccessibilityRole(.radioGroup)
         viewModeControl = control
         let item = NSToolbarItem(itemIdentifier: .wayfinderViewMode)
         item.view = control
