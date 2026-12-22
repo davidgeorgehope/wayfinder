@@ -861,19 +861,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
             return
         }
         capturePresentation()
-        if parent.representsSameLocation(as: history.current.url) {
-            history.current.selectedItemURLs = [url]
-            history.current.scrollsSelectionIntoView = true
-            loadCurrent(restore: history.current)
-        } else {
-            history.navigate(to: NavigationSnapshot(
-                url: parent,
-                selectedItemURLs: [url],
-                scrollOffset: 0,
-                scrollsSelectionIntoView: true
-            ))
-            loadCurrent(restore: history.current)
-        }
+        history.navigate(to: NavigationSnapshot(
+            url: parent,
+            selectedItemURLs: [url],
+            scrollOffset: 0,
+            scrollsSelectionIntoView: true
+        ))
+        loadCurrent(restore: history.current)
     }
 
     private func quickLook(_ url: URL) {
