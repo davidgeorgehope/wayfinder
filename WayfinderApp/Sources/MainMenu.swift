@@ -82,6 +82,10 @@ enum MainMenu {
 
     private static func viewMenu() -> NSMenu {
         let menu = NSMenu(title: "View")
+        menu.addItem(withTitle: "as List", action: #selector(MainWindowController.showAsList(_:)), keyEquivalent: "")
+        let disk = menu.addItem(withTitle: "Disk Space", action: #selector(MainWindowController.toggleDiskSpace(_:)), keyEquivalent: "d")
+        disk.keyEquivalentModifierMask = [.command, .shift]
+        menu.addItem(.separator())
         let hidden = menu.addItem(withTitle: "Show Hidden Files", action: #selector(MainWindowController.toggleHiddenFiles(_:)), keyEquivalent: ".")
         hidden.keyEquivalentModifierMask = [.command, .shift]
         menu.addItem(withTitle: "Folders on Top", action: #selector(MainWindowController.toggleFoldersOnTop(_:)), keyEquivalent: "")

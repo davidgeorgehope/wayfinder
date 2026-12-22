@@ -132,6 +132,8 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         view.window?.makeFirstResponder(tableView)
     }
 
+    var isBrowsing: Bool { state == .browsing }
+
     var primarySelectedItem: DirectoryItem? {
         let row = tableView.selectedRow
         guard items.indices.contains(row) else { return nil }

@@ -81,6 +81,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Home: the Home button, or ⌘⇧H.
         Edit the path: ⌘L or ⌃L. Tab completes folder names. Escape cancels.
         Show hidden files: ⌘⇧.
+        Disk space: ⌘⇧D. Rescan with ⌘R or F5. Click a folder wedge to open it; click the center to go up.
         """
         alert.runModal()
     }

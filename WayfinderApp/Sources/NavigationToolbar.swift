@@ -6,6 +6,7 @@ extension NSToolbarItem.Identifier {
     static let wayfinderUp = NSToolbarItem.Identifier("wayfinder.up")
     static let wayfinderHome = NSToolbarItem.Identifier("wayfinder.home")
     static let wayfinderHidden = NSToolbarItem.Identifier("wayfinder.hidden")
+    static let wayfinderViewMode = NSToolbarItem.Identifier("wayfinder.viewMode")
 }
 
 final class NavigationToolbarController: NSObject, NSToolbarDelegate {
@@ -14,12 +15,15 @@ final class NavigationToolbarController: NSObject, NSToolbarDelegate {
     var onUp: (() -> Void)?
     var onHome: (() -> Void)?
     var onToggleHidden: (() -> Void)?
+    var onViewMode: ((Bool) -> Void)?
 
     let toolbar: NSToolbar
     private var buttons: [NSToolbarItem.Identifier: NSButton] = [:]
+    private var viewModeControl: NSSegmentedControl?
+    private var updatingViewMode = false
     private var restoring = false
     private let required: [NSToolbarItem.Identifier] = [
-        .wayfinderBack, .wayfinderForward, .wayfinderUp, .wayfinderHome
+        .wayfinderBack, .wayfinderForward, .wayfinderUp, .wayfinderHome, .wayfinderViewMode
     ]
 
     override init() {
@@ -48,12 +52,21 @@ final class NavigationToolbarController: NSObject, NSToolbarDelegate {
         buttons[.wayfinderHidden]?.state = hiddenShown ? .on : .off
     }
 
+    func setDiskSpaceSelected(_ selected: Bool) {
+        guard let control = viewModeControl else { return }
+        let index = selected ? 1 : 0
+        guard control.selectedSegment != index else { return }
+        updatingViewMode = true
+        control.selectedSegment = index
+        updatingViewMode = false
+    }
+
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
         required + [.space, .flexibleSpace, .wayfinderHidden]
     }
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [.wayfinderBack, .wayfinderForward, .wayfinderUp, .space, .wayfinderHome, .flexibleSpace, .wayfinderHidden]
+        [.wayfinderBack, .wayfinderForward, .wayfinderUp, .space, .wayfinderHome, .wayfinderViewMode, .flexibleSpace, .wayfinderHidden]
     }
 
     func toolbar(
@@ -72,6 +85,8 @@ final class NavigationToolbarController: NSObject, NSToolbarDelegate {
             return item(identifier: itemIdentifier, title: "Home", symbol: "house.fill", tip: "Go to Home", action: #selector(homePressed), accessibility: "toolbar.home")
         case .wayfinderHidden:
             return item(identifier: itemIdentifier, title: "Hidden", symbol: "eye", tip: "Show hidden files (⌘⇧.)", action: #selector(hiddenPressed), accessibility: "toolbar.hidden", sticky: true)
+        case .wayfinderViewMode:
+            return viewModeItem()
         default:
             return nil
         }
@@ -137,9 +152,45 @@ final class NavigationToolbarController: NSObject, NSToolbarDelegate {
         return item
     }
 
+    private func viewModeItem() -> NSToolbarItem {
+        let control = NSSegmentedControl()
+        control.segmentStyle = .texturedRounded
+        control.trackingMode = .selectOne
+        control.segmentCount = 2
+        control.setLabel("List", forSegment: 0)
+        control.setLabel("Disk Space", forSegment: 1)
+        control.setToolTip("File list", forSegment: 0)
+        control.setToolTip("Disk space (⌘⇧D)", forSegment: 1)
+        control.setWidth(72, forSegment: 0)
+        control.setWidth(108, forSegment: 1)
+        control.selectedSegment = 0
+        control.font = .systemFont(ofSize: 13, weight: .medium)
+        control.target = self
+        control.action = #selector(viewModeChanged)
+        control.setAccessibilityIdentifier("toolbar.viewMode")
+        control.setAccessibilityLabel("View")
+        viewModeControl = control
+        let item = NSToolbarItem(itemIdentifier: .wayfinderViewMode)
+        item.view = control
+        item.label = "View"
+        item.paletteLabel = "List or Disk Space"
+        item.toolTip = "Switch between the file list and disk space"
+        item.autovalidates = false
+        item.visibilityPriority = .high
+        let size = NSSize(width: 188, height: 28)
+        item.minSize = size
+        item.maxSize = size
+        return item
+    }
+
     @objc private func backPressed() { onBack?() }
     @objc private func forwardPressed() { onForward?() }
     @objc private func upPressed() { onUp?() }
     @objc private func homePressed() { onHome?() }
     @objc private func hiddenPressed() { onToggleHidden?() }
+
+    @objc private func viewModeChanged() {
+        guard !updatingViewMode, let control = viewModeControl else { return }
+        onViewMode?(control.selectedSegment == 1)
+    }
 }
