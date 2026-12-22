@@ -11,11 +11,20 @@ import Foundation
 public enum RealHomeDirectory {
     public static let environmentKey = "WAYFINDER_TEST_HOME"
 
+    public static func resolve() -> URL {
+        resolve(
+            environment: ProcessInfo.processInfo.environment,
+            passwordDirectory: PosixPasswordDirectory.current(),
+            sandboxHomePath: FileManager.default.homeDirectoryForCurrentUser.path,
+            userName: NSUserName()
+        )
+    }
+
     public static func resolve(
-        environment: [String: String] = ProcessInfo.processInfo.environment,
-        passwordDirectory: String? = PosixPasswordDirectory.current(),
-        sandboxHomePath: String = FileManager.default.homeDirectoryForCurrentUser.path,
-        userName: String = NSUserName()
+        environment: [String: String],
+        passwordDirectory: String?,
+        sandboxHomePath: String,
+        userName: String
     ) -> URL {
         if let override = environment[environmentKey]?.trimmingCharacters(in: .whitespacesAndNewlines),
            !override.isEmpty {
