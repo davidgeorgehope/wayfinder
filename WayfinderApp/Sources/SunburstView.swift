@@ -15,7 +15,7 @@ final class SunburstView: NSView, QLPreviewPanelDataSource, QLPreviewPanelDelega
 
     private(set) var hoveredNode: SunburstNode?
     private(set) var rootNode: SunburstNode?
-    private var layout: SunburstLayout?
+    private var chart: SunburstLayout?
     private var snapshotRoot: URL?
     private var hoveredID: String?
     private var selectedID: String?
@@ -26,7 +26,7 @@ final class SunburstView: NSView, QLPreviewPanelDataSource, QLPreviewPanelDelega
     private var animation: SunburstAnimation?
     private var tracking: NSTrackingArea?
 
-    var hasChart: Bool { layout != nil }
+    var hasChart: Bool { chart != nil }
     var centerTitleForAccessibility: NSTextField { centerLabels.titleField }
     var segmentControls: [NSView] { segmentButtons }
 
@@ -58,7 +58,7 @@ final class SunburstView: NSView, QLPreviewPanelDataSource, QLPreviewPanelDelega
 
     func show(snapshot: DiskUsageSnapshot, transition: SunburstTransition) {
         let next = SunburstLayout(root: snapshot.root)
-        let previous = layout
+        let previous = chart
         snapshotRoot = snapshot.root.url
         rootNode = next.center.node
         let reduced = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
@@ -145,11 +145,11 @@ final class SunburstView: NSView, QLPreviewPanelDataSource, QLPreviewPanelDelega
         guard let context = NSGraphicsContext.current?.cgContext else { return }
         NSColor.controlBackgroundColor.setFill()
         dirtyRect.fill()
-        guard let layout else { return }
+        guard let chart else { return }
         let radius = chartRadius
         guard radius > 8 else { return }
         let center = CGPoint(x: bounds.midX, y: bounds.midY)
-        let frame = animation?.frame(layout: layout) ?? SunburstFrame(layout: layout, opacity: 1, scale: 1)
+        let frame = animation?.frame(layout: chart) ?? SunburstFrame(layout: chart, opacity: 1, scale: 1)
         context.saveGState()
         context.translateBy(x: center.x, y: center.y)
         context.scaleBy(x: frame.scale, y: frame.scale)
@@ -172,16 +172,16 @@ final class SunburstView: NSView, QLPreviewPanelDataSource, QLPreviewPanelDelega
         return PreviewFile(url: url)
     }
 
-    @objc func acceptsPreviewPanelControl(_ panel: QLPreviewPanel!) -> Bool {
+    override func acceptsPreviewPanelControl(_ panel: QLPreviewPanel!) -> Bool {
         quickLookTarget() != nil
     }
 
-    @objc func beginPreviewPanelControl(_ panel: QLPreviewPanel!) {
+    override func beginPreviewPanelControl(_ panel: QLPreviewPanel!) {
         panel.dataSource = self
         panel.delegate = self
     }
 
-    @objc func endPreviewPanelControl(_ panel: QLPreviewPanel!) {
+    override func endPreviewPanelControl(_ panel: QLPreviewPanel!) {
         panel.dataSource = nil
         panel.delegate = nil
     }
@@ -193,7 +193,7 @@ final class SunburstView: NSView, QLPreviewPanelDataSource, QLPreviewPanelDelega
     private func commit(_ next: SunburstLayout) {
         animation = nil
         displayLinkTimer?.invalidate()
-        layout = next
+        chart = next
         rootNode = next.center.node
         centerLabels.apply(next.center.node)
         rebuildSegmentButtons()
@@ -251,12 +251,12 @@ final class SunburstView: NSView, QLPreviewPanelDataSource, QLPreviewPanelDelega
     }
 
     private func arc(at point: CGPoint) -> SunburstArc? {
-        guard let layout, chartRadius > 0 else { return nil }
+        guard let chart, chartRadius > 0 else { return nil }
         let dx = point.x - bounds.midX
         let dy = point.y - bounds.midY
         let angle = SunburstLayout.normalizeAngle(atan2(Double(dx), Double(dy)))
         let radius = Double(hypot(dx, dy) / chartRadius)
-        return layout.hitTest(angle: angle, radius: radius)
+        return chart.hitTest(angle: angle, radius: radius)
     }
 
     private func updateHover(at point: CGPoint) {
@@ -400,7 +400,7 @@ final class SunburstView: NSView, QLPreviewPanelDataSource, QLPreviewPanelDelega
 
     override func layout() {
         super.layout()
-        let radius = chartRadius * CGFloat(layout?.centerRadius ?? 0.22)
+        let radius = chartRadius * CGFloat(chart?.centerRadius ?? 0.22)
         let side = max(44, radius * 2 - 12)
         centerLabels.frame = NSRect(
             x: bounds.midX - side / 2,
@@ -414,8 +414,8 @@ final class SunburstView: NSView, QLPreviewPanelDataSource, QLPreviewPanelDelega
     private func rebuildSegmentButtons() {
         for button in segmentButtons { button.removeFromSuperview() }
         segmentButtons.removeAll()
-        guard let layout else { return }
-        let level = layout.arcs.filter { $0.depth == 1 && $0.span > 0.18 }.prefix(24)
+        guard let chart else { return }
+        let level = chart.arcs.filter { $0.depth == 1 && $0.span > 0.18 }.prefix(24)
         for arc in level {
             let button = SunburstSegmentControl()
             button.setAccessibilityIdentifier("sunburst.segment.\(arc.node.name)")
@@ -430,11 +430,11 @@ final class SunburstView: NSView, QLPreviewPanelDataSource, QLPreviewPanelDelega
     }
 
     private func positionSegmentButtons() {
-        guard let layout, chartRadius > 0 else { return }
-        let level = layout.arcs.filter { $0.depth == 1 && $0.span > 0.18 }
+        guard let chart, chartRadius > 0 else { return }
+        let level = chart.arcs.filter { $0.depth == 1 && $0.span > 0.18 }
         for (button, arc) in zip(segmentButtons, level) {
             let angle = (arc.startAngle + arc.endAngle) / 2
-            let normalized = layout.centerRadius + layout.ringThickness * 0.5
+            let normalized = chart.centerRadius + chart.ringThickness * 0.5
             let point = CGPoint(
                 x: bounds.midX + CGFloat(sin(angle) * normalized) * chartRadius,
                 y: bounds.midY + CGFloat(cos(angle) * normalized) * chartRadius
