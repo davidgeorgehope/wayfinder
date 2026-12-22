@@ -305,8 +305,7 @@ final class SunburstViewController: NSViewController {
     }
 
     private func accessibilityItems() -> [NSView] {
-        var items: [NSView] = [hudTitle, hudPath]
-        if let title = canvas.centerTitleForAccessibility { items.append(title) }
+        var items: [NSView] = [hudTitle, hudPath, canvas.centerTitleForAccessibility]
         items.append(contentsOf: canvas.segmentControls)
         if !badge.isHidden { items.append(badge) }
         return items
