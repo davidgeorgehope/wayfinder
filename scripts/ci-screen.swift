@@ -20,12 +20,12 @@ guard let modes = CGDisplayCopyAllDisplayModes(display, options) as? [CGDisplayM
 }
 
 for mode in modes {
-    let usable = CGDisplayModeIsUsableForDesktopGUI(mode)
+    let usable = mode.isUsableForDesktopGUI()
     print("mode \(mode.width)x\(mode.height) pixels \(mode.pixelWidth)x\(mode.pixelHeight) usable \(usable)")
 }
 
 let candidates = modes.filter { mode in
-    CGDisplayModeIsUsableForDesktopGUI(mode) && mode.width >= 1440 && mode.height >= 900
+    mode.isUsableForDesktopGUI() && mode.width >= 1440 && mode.height >= 900
 }
 guard let chosen = candidates.min(by: { ($0.width * $0.height) < ($1.width * $1.height) }) else {
     print("no larger desktop mode; leaving the screen unchanged")
