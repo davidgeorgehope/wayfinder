@@ -118,7 +118,6 @@ enum BulkDirectoryListing {
     private static let privateSizeBit: UInt32 = 0x0000_0008
     private static let cloneIDBit: UInt32 = 0x0000_0100
     private static let cloneRefcountBit: UInt32 = 0x0000_1000
-    private static let typeFile: UInt32 = 1
     private static let typeDirectory: UInt32 = 2
     private static let typeSymbolicLink: UInt32 = 5
 
@@ -192,9 +191,6 @@ enum BulkDirectoryListing {
 
         let isLink = objectType == typeSymbolicLink
         let isDirectory = objectType == typeDirectory && !isLink
-        if objectType != typeFile && objectType != typeDirectory && objectType != typeSymbolicLink && objectType != 0 {
-            // Devices, sockets, and fifos still occupy a directory entry.
-        }
         return BulkDirectoryEntry(
             name: name,
             isDirectory: isDirectory,

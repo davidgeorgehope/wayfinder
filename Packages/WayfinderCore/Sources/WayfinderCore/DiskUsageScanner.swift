@@ -61,7 +61,7 @@ public final class DiskUsageScanner: @unchecked Sendable {
         stateLock.lock()
         let entries = cache
         stateLock.unlock()
-        if var exact = entries[target.path], exact.snapshot.isComplete, !exact.snapshot.wasCancelled, !exact.snapshot.rootIsMissing {
+        if let exact = entries[target.path], exact.snapshot.isComplete, !exact.snapshot.wasCancelled, !exact.snapshot.rootIsMissing {
             touch(target.path)
             return exact.snapshot
         }
@@ -368,6 +368,11 @@ public final class DiskUsageScanner: @unchecked Sendable {
         cache[key]?.usedAt = CFAbsoluteTimeGetCurrent()
         stateLock.unlock()
     }
+}
+
+private struct CacheEntry {
+    var snapshot: DiskUsageSnapshot
+    var usedAt: CFAbsoluteTime
 }
 
 private struct FileIdentity: Hashable {
