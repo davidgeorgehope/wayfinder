@@ -1,3 +1,4 @@
+import CoreGraphics
 import XCTest
 
 final class NavigationUITests: XCTestCase {
@@ -76,6 +77,65 @@ final class NavigationUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["sidebar.Home"].waitForExistence(timeout: 2))
     }
 
+    func testDefaultWindowFitsEveryColumn() {
+        let window = app.windows.firstMatch
+        XCTAssertTrue(window.waitForExistence(timeout: 8))
+        XCTAssertTrue(row("Documents").waitForExistence(timeout: 8))
+
+        let screenWidth = CGDisplayBounds(CGMainDisplayID()).width
+        // 1040 is the designed frame width. A narrower runner display clamps it.
+        let minimumWidth: CGFloat = screenWidth >= 1280 ? 1040 : max(780, screenWidth - 80)
+        let wideEnough = NSPredicate { evaluated, _ in
+            guard let element = evaluated as? XCUIElement else { return false }
+            return element.frame.width + 0.5 >= minimumWidth
+        }
+        expectation(for: wideEnough, evaluatedWith: window)
+        waitForExpectations(timeout: 4)
+        XCTAssertGreaterThanOrEqual(
+            window.frame.width,
+            minimumWidth,
+            "screen \(screenWidth) window \(window.frame)"
+        )
+
+        let columns: [(title: String, id: String, minimum: Int)] = [
+            ("Name", "name", 100),
+            ("Date Modified", "date", 150),
+            ("Size", "size", 90),
+            ("Kind", "kind", 100)
+        ]
+        let probe = app.descendants(matching: .any)["fileList.layout"]
+        XCTAssertTrue(probe.waitForExistence(timeout: 4), app.debugDescription)
+        let published = NSPredicate { evaluated, _ in
+            guard let element = evaluated as? XCUIElement else { return false }
+            return (element.value as? String)?.contains("fits=") == true
+        }
+        expectation(for: published, evaluatedWith: probe)
+        waitForExpectations(timeout: 4)
+        let summary = probe.value as? String ?? ""
+        XCTAssertEqual(layoutValue(summary, "fits") ?? -1, 1, summary)
+        let edge = layoutValue(summary, "edge") ?? 0
+        let visible = layoutValue(summary, "visible") ?? 0
+        XCTAssertGreaterThan(visible, 0, summary)
+        XCTAssertLessThanOrEqual(edge, visible + 1, summary)
+        for column in columns {
+            XCTAssertGreaterThanOrEqual(layoutValue(summary, column.id) ?? 0, column.minimum, summary)
+        }
+
+        let scroll = app.scrollViews["fileList.scroll"]
+        if scroll.exists {
+            let table = app.tables["fileList"]
+            for column in columns {
+                let element = columnElement(title: column.title, id: column.id, table: table)
+                guard element.exists, element.frame.width >= CGFloat(column.minimum) else { continue }
+                XCTAssertLessThanOrEqual(
+                    element.frame.maxX,
+                    scroll.frame.maxX + 2,
+                    "\(column.title) \(element.frame) scroll \(scroll.frame) \(summary)"
+                )
+            }
+        }
+    }
+
     private func openFolder(_ name: String) {
         let item = row(name)
         XCTAssertTrue(item.waitForExistence(timeout: 8))
@@ -95,6 +155,28 @@ final class NavigationUITests: XCTestCase {
 
     private func button(_ identifier: String) -> XCUIElement {
         app.buttons[identifier]
+    }
+
+    private func layoutValue(_ summary: String, _ key: String) -> Int? {
+        for part in summary.split(separator: ";") {
+            let bits = part.split(separator: "=", maxSplits: 1)
+            if bits.count == 2, bits[0] == Substring(key), let value = Int(bits[1]) {
+                return value
+            }
+        }
+        return nil
+    }
+
+    private func columnElement(title: String, id: String, table: XCUIElement) -> XCUIElement {
+        let byTitle = table.tableColumns[title]
+        if byTitle.exists { return byTitle }
+        let byIdentifier = table.tableColumns[id]
+        if byIdentifier.exists { return byIdentifier }
+        let header = table.descendants(matching: .any)["column.\(id)"]
+        if header.exists { return header }
+        let any = app.descendants(matching: .any)["column.\(id)"]
+        if any.exists { return any }
+        return table.buttons[title]
     }
 }
 

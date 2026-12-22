@@ -15,7 +15,8 @@ enum WayfinderMain {
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var fileAccess: FileAccess?
-    private var homeURL = FileManager.default.homeDirectoryForCurrentUser
+    /// Real `/Users/<name>` home. `NSHomeDirectory()` is the sandbox container.
+    private var homeURL = RealHomeDirectory.resolve()
     private var settings = ViewSettingsStore(store: UserDefaultsKeyValueStore())
     private var windows: [MainWindowController] = []
     private var settingsWindow: NSWindow?
@@ -103,7 +104,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         if arguments.contains("--fresh-access") {
-            homeURL = FileManager.default.homeDirectoryForCurrentUser
+            homeURL = RealHomeDirectory.resolve()
             fileAccess = SandboxedFileAccess(
                 persistence: InMemoryBookmarkPersistence(),
                 coder: SecurityScopedBookmarkCoder(),
@@ -113,7 +114,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         #endif
-        homeURL = FileManager.default.homeDirectoryForCurrentUser
+        homeURL = RealHomeDirectory.resolve()
         fileAccess = SandboxedFileAccess(
             persistence: makeBookmarkPersistence(),
             coder: SecurityScopedBookmarkCoder(),
