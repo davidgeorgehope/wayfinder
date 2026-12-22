@@ -30,6 +30,15 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
     private var items: [DirectoryItem] = []
     private var spinnerToken = 0
     private var suppressSort = false
+    private var fittedVisibleWidth: CGFloat = -1
+    private var fittingColumns = false
+    private let layoutProbe: NSView = {
+        let probe = NSView(frame: NSRect(x: 0, y: 0, width: 1, height: 1))
+        probe.setAccessibilityElement(true)
+        probe.setAccessibilityIdentifier("fileList.layout")
+        probe.setAccessibilityLabel("Column layout")
+        return probe
+    }()
     private enum ContentState {
         case loading
         case browsing
@@ -205,7 +214,7 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         tableView.intercellSpacing = NSSize(width: 8, height: 4)
         tableView.usesAlternatingRowBackgroundColors = true
         tableView.style = .inset
-        tableView.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
+        tableView.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
         tableView.allowsMultipleSelection = true
         tableView.allowsEmptySelection = true
         tableView.doubleAction = #selector(doubleClicked)
@@ -215,16 +224,64 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
             self.onOpen?(item)
         }
 
-        tableView.addTableColumn(column(id: "name", title: "Name", width: 340, min: 180, ascending: true, flexible: true))
-        tableView.addTableColumn(column(id: "date", title: "Date Modified", width: 170, min: 120, ascending: SortKey.dateModified.preferredInitialAscending, flexible: false))
-        tableView.addTableColumn(column(id: "size", title: "Size", width: 90, min: 70, ascending: SortKey.size.preferredInitialAscending, flexible: false))
-        tableView.addTableColumn(column(id: "kind", title: "Kind", width: 150, min: 90, ascending: true, flexible: false))
+        tableView.addTableColumn(column(id: "name", title: "Name", width: 280, min: 100, ascending: true, flexible: true))
+        tableView.addTableColumn(column(id: "date", title: "Date Modified", width: 176, min: 160, ascending: SortKey.dateModified.preferredInitialAscending, flexible: false))
+        tableView.addTableColumn(column(id: "size", title: "Size", width: 116, min: 100, ascending: SortKey.size.preferredInitialAscending, flexible: false))
+        tableView.addTableColumn(column(id: "kind", title: "Kind", width: 132, min: 108, ascending: true, flexible: false))
 
         scrollView.documentView = tableView
         scrollView.hasVerticalScroller = true
+        scrollView.hasHorizontalScroller = false
         scrollView.autohidesScrollers = true
         scrollView.drawsBackground = false
         scrollView.translatesAutoresizingMaskIntoConstraints = false
+        scrollView.setAccessibilityIdentifier("fileList.scroll")
+    }
+
+    override func viewDidLayout() {
+        super.viewDidLayout()
+        fitColumnsToVisibleWidth()
+    }
+
+    /// Name absorbs extra width so Date Modified, Size, and Kind stay fully
+    /// inside the clip view instead of running off the right edge.
+    private func fitColumnsToVisibleWidth() {
+        guard !fittingColumns else { return }
+        guard let name = tableView.tableColumn(withIdentifier: NSUserInterfaceItemIdentifier("name")) else { return }
+        let visible = scrollView.contentView.bounds.width
+        guard visible > 1 else { return }
+        if abs(visible - fittedVisibleWidth) > 0.5 {
+            let others = tableView.tableColumns.filter { $0.identifier.rawValue != "name" }
+            let fixed = others.reduce(CGFloat(0)) { $0 + $1.width }
+            let gaps = tableView.intercellSpacing.width * CGFloat(max(tableView.numberOfColumns - 1, 0))
+            let slack: CGFloat = tableView.style == .inset ? 20 : 0
+            let target = min(name.maxWidth, max(name.minWidth, visible - fixed - gaps - slack))
+            fittedVisibleWidth = visible
+            if abs(name.width - target) > 0.5 {
+                fittingColumns = true
+                name.width = target
+                fittingColumns = false
+            }
+        }
+        publishColumnLayout(visibleWidth: visible)
+    }
+
+    /// `fits=1;visible=…;name=…;date=…;size=…;kind=…;edge=…` for the launch layout test.
+    private func publishColumnLayout(visibleWidth: CGFloat) {
+        var edge: CGFloat = 0
+        var parts = ["visible=\(Int(visibleWidth.rounded()))"]
+        for column in tableView.tableColumns {
+            let index = tableView.column(withIdentifier: column.identifier)
+            guard index >= 0 else { continue }
+            let rect = tableView.rect(ofColumn: index)
+            edge = max(edge, rect.maxX)
+            parts.append("\(column.identifier.rawValue)=\(Int(rect.width.rounded()))")
+        }
+        let fits = parts.count == 5 && edge <= visibleWidth + 1
+        parts.insert("fits=\(fits ? 1 : 0)", at: 0)
+        parts.append("edge=\(Int(edge.rounded()))")
+        let summary = parts.joined(separator: ";")
+        layoutProbe.setAccessibilityValue(summary)
     }
 
     private func column(id: String, title: String, width: CGFloat, min: CGFloat, ascending: Bool, flexible: Bool) -> NSTableColumn {
@@ -232,8 +289,12 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         column.title = title
         column.width = width
         column.minWidth = min
+        column.maxWidth = flexible ? 4000 : max(width + 80, min + 40)
         column.sortDescriptorPrototype = NSSortDescriptor(key: sortKeyName(for: id), ascending: ascending)
         column.resizingMask = flexible ? [.autoresizingMask, .userResizingMask] : .userResizingMask
+        column.headerCell.alignment = id == "size" ? .right : .left
+        column.headerCell.setAccessibilityIdentifier("column.\(id)")
+        column.headerCell.setAccessibilityLabel(title)
         return column
     }
 
@@ -270,7 +331,10 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
                 text.centerYAnchor.constraint(equalTo: cell.centerYAnchor)
             ])
         } else {
-            if column.identifier.rawValue == "size" || column.identifier.rawValue == "date" {
+            if column.identifier.rawValue == "size" {
+                text.font = .monospacedDigitSystemFont(ofSize: 13, weight: .regular)
+                text.alignment = .right
+            } else if column.identifier.rawValue == "date" {
                 text.alignment = .right
             }
             NSLayoutConstraint.activate([
@@ -327,6 +391,8 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         view.addSubview(spinner)
         view.addSubview(statusBar)
         statusBar.addSubview(statusLabel)
+        layoutProbe.translatesAutoresizingMaskIntoConstraints = false
+        statusBar.addSubview(layoutProbe)
 
         NSLayoutConstraint.activate([
             scrollView.topAnchor.constraint(equalTo: view.topAnchor),
@@ -356,7 +422,11 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
             statusBar.bottomAnchor.constraint(equalTo: view.bottomAnchor),
             statusBar.heightAnchor.constraint(equalToConstant: 22),
             statusLabel.leadingAnchor.constraint(equalTo: statusBar.leadingAnchor, constant: 12),
-            statusLabel.centerYAnchor.constraint(equalTo: statusBar.centerYAnchor)
+            statusLabel.centerYAnchor.constraint(equalTo: statusBar.centerYAnchor),
+            layoutProbe.trailingAnchor.constraint(equalTo: statusBar.trailingAnchor, constant: -8),
+            layoutProbe.centerYAnchor.constraint(equalTo: statusBar.centerYAnchor),
+            layoutProbe.widthAnchor.constraint(equalToConstant: 4),
+            layoutProbe.heightAnchor.constraint(equalToConstant: 4)
         ])
     }
 

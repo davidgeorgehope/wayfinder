@@ -47,6 +47,9 @@ jobs:
           xcodebuild -version
           swift --version
 
+      - name: Give the window a wide enough screen
+        run: swift scripts/ci-screen.swift
+
       - name: Build and test
         run: |
           set -o pipefail
