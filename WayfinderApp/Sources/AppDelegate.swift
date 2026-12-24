@@ -65,7 +65,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let window = NSWindow(contentViewController: host)
             window.title = "Settings"
             window.styleMask = [.titled, .closable]
-            window.setContentSize(NSSize(width: 480, height: 280))
+            window.setContentSize(NSSize(width: 480, height: 420))
+            window.setAccessibilityIdentifier("settings.window")
             window.isReleasedWhenClosed = false
             settingsWindow = window
         }
@@ -80,8 +81,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         alert.informativeText = """
         Back and Forward: ⌥← and ⌥→, or ⌘[ and ⌘]. Side mouse buttons do the same.
         Up to the enclosing folder: ⌥↑ or ⌘↑.
-        Open the selection: Return or ⌥↓.
-        Rename: F2. New Folder: ⌘⇧N. Duplicate: ⌘D. Move to Trash: ⌘⌫.
+        Open the selection: Return or ⌥↓. Settings can set Return to rename instead.
+        Rename: F2, Edit ▸ Rename, or the context menu. New Folder: ⌘⇧N. Duplicate: ⌘D. Move to Trash: ⌘⌫.
         Cut files: ⌘X (items dim until you paste). Copy: ⌘C. Paste: ⌘V moves a cut and copies a copy. ⌘⌥V always moves. Escape cancels a pending cut.
         Home: the Home button, or ⌘⇧H.
         Edit the path: ⌘L or ⌃L. Tab completes folder names. Escape cancels.

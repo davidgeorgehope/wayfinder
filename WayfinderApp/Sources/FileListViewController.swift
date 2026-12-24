@@ -16,6 +16,9 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
     var onSpringOpen: ((DirectoryItem) -> Void)?
     var currentFolderURL: URL?
     var quickLook: QuickLookController?
+    var returnKeyBehavior: ReturnKeyBehavior = .open {
+        didSet { tableView.returnKeyBehavior = returnKeyBehavior }
+    }
 
     private let tableView = FileListTableView()
     private let scrollView = NSScrollView()
@@ -62,6 +65,16 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         probe.setAccessibilityValue("")
         return probe
     }()
+    /// Publishes the inline-rename selection so UI tests can assert the stem
+    /// without reading the field editor.
+    private let renameProbe: NSView = {
+        let probe = NSView(frame: NSRect(x: 0, y: 0, width: 1, height: 1))
+        probe.setAccessibilityElement(true)
+        probe.setAccessibilityIdentifier("fileList.renameSelection")
+        probe.setAccessibilityLabel("Rename selection")
+        probe.setAccessibilityValue("")
+        return probe
+    }()
     private enum ContentState {
         case loading
         case browsing
@@ -81,6 +94,7 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
     func beginLoading() {
         state = .loading
         renamingURL = nil
+        publishRenameSelection("")
         items = []
         tableView.reloadData()
         scrollView.isHidden = false
@@ -347,6 +361,10 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         tableView.doubleAction = #selector(doubleClicked)
         tableView.target = self
         tableView.quickLook = quickLook
+        tableView.returnKeyBehavior = returnKeyBehavior
+        tableView.isRenaming = { [weak self] in
+            self?.isRenaming == true
+        }
         tableView.onOpenSelection = { [weak self] in
             guard let self, let item = self.primarySelectedItem else { return }
             self.onOpen?(item)
@@ -570,6 +588,8 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         statusBar.addSubview(layoutProbe)
         cutProbe.translatesAutoresizingMaskIntoConstraints = false
         statusBar.addSubview(cutProbe)
+        renameProbe.translatesAutoresizingMaskIntoConstraints = false
+        statusBar.addSubview(renameProbe)
 
         NSLayoutConstraint.activate([
             scrollView.topAnchor.constraint(equalTo: view.topAnchor),
@@ -607,7 +627,11 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
             cutProbe.trailingAnchor.constraint(equalTo: layoutProbe.leadingAnchor, constant: -4),
             cutProbe.centerYAnchor.constraint(equalTo: statusBar.centerYAnchor),
             cutProbe.widthAnchor.constraint(equalToConstant: 4),
-            cutProbe.heightAnchor.constraint(equalToConstant: 4)
+            cutProbe.heightAnchor.constraint(equalToConstant: 4),
+            renameProbe.trailingAnchor.constraint(equalTo: cutProbe.leadingAnchor, constant: -4),
+            renameProbe.centerYAnchor.constraint(equalTo: statusBar.centerYAnchor),
+            renameProbe.widthAnchor.constraint(equalToConstant: 4),
+            renameProbe.heightAnchor.constraint(equalToConstant: 4)
         ])
     }
 
@@ -746,6 +770,7 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         if commandSelector == #selector(NSResponder.cancelOperation(_:)) {
             renameCancelled = true
             renamingURL = nil
+            publishRenameSelection("")
             tableView.reloadData()
             focusList()
             onRenameEnded?()
@@ -772,6 +797,7 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
     private func finishRename(_ raw: String, commit: Bool) -> Bool {
         guard let url = renamingURL, let item = items.first(where: { $0.url.representsSameLocation(as: url) }) else {
             renamingURL = nil
+            publishRenameSelection("")
             return true
         }
         if !commit {
@@ -781,6 +807,7 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         }
         if raw == item.name {
             renamingURL = nil
+            publishRenameSelection("")
             tableView.reloadData()
             focusList()
             onRenameEnded?()
@@ -791,6 +818,7 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
             return false
         }
         renamingURL = nil
+        publishRenameSelection("")
         focusList()
         onRenameEnded?()
         return true
@@ -810,6 +838,13 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         view.window?.makeFirstResponder(field)
         let range = FileNameRules.renameSelection(for: item.name, isDirectory: item.sortsAsFolder)
         field.currentEditor()?.selectedRange = range
+        let selected = (field.stringValue as NSString).substring(with: range)
+        field.setAccessibilityValue(selected)
+        publishRenameSelection(selected)
+    }
+
+    private func publishRenameSelection(_ selected: String) {
+        renameProbe.setAccessibilityValue(selected)
     }
 
     private func dropDestination(row: Int, operation: NSTableView.DropOperation) -> URL? {

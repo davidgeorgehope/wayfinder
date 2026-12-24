@@ -53,9 +53,16 @@ public final class UserDefaultsKeyValueStore: KeyValueStoring {
 /// Persisted in app storage. Wayfinder does not write `.DS_Store`.
 public final class ViewSettingsStore {
     public static let storageKey = "viewSettings.v1"
+    /// Separate from `storageKey` so an older view-settings payload still loads.
+    public static let returnKeyStorageKey = "returnKeyBehavior.v1"
 
     public var showHiddenFiles: Bool {
         didSet { save() }
+    }
+
+    /// Return opens by default. Rename restores the macOS Finder-style trap on purpose.
+    public var returnKeyBehavior: ReturnKeyBehavior {
+        didSet { saveReturnKeyBehavior() }
     }
 
     public private(set) var defaults: FolderViewPreferences
@@ -73,6 +80,13 @@ public final class ViewSettingsStore {
             showHiddenFiles = false
             defaults = FolderViewPreferences()
             overrides = [:]
+        }
+        if let data = store.data(forKey: Self.returnKeyStorageKey),
+           let raw = String(data: data, encoding: .utf8),
+           let behavior = ReturnKeyBehavior(rawValue: raw) {
+            returnKeyBehavior = behavior
+        } else {
+            returnKeyBehavior = .open
         }
     }
 
@@ -104,6 +118,10 @@ public final class ViewSettingsStore {
         defaults = FolderViewPreferences()
         showHiddenFiles = false
         save()
+    }
+
+    private func saveReturnKeyBehavior() {
+        store.set(Data(returnKeyBehavior.rawValue.utf8), forKey: Self.returnKeyStorageKey)
     }
 
     /// Column clicks and the View menu edit the override when one exists, otherwise the global default.

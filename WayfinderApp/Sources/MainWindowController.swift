@@ -252,7 +252,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
             return canMutateCurrentFolder
         case #selector(openSelected(_:)), #selector(quickLookSelection(_:)), #selector(copyPath(_:)), #selector(revealInFinder(_:)):
             return hasFileSelection || viewMode == .disk
-        case #selector(duplicateSelection(_:)), #selector(trashSelection(_:)), #selector(renameSelection(_:)):
+        case #selector(renameSelection(_:)):
+            return viewMode == .list && fileList.selectedItems.count == 1 && canMutateCurrentFolder && !fileList.isRenaming
+        case #selector(duplicateSelection(_:)), #selector(trashSelection(_:)):
             return viewMode == .list && hasFileSelection && canMutateCurrentFolder
         case #selector(cut(_:)), #selector(copy(_:)):
             if isEditingText { return true }
@@ -460,6 +462,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
             self?.transfer(urls, into: destination, copy: copy)
         }
         fileList.attachQuickLook(quickLook)
+        fileList.returnKeyBehavior = settings.returnKeyBehavior
         fileList.onOpen = { [weak self] item in
             self?.openItem(item)
         }
@@ -619,6 +622,25 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
         if event.keyCode == 120, flags.isEmpty, viewMode == .list {
             renameSelection(nil)
             return nil
+        }
+        if event.specialKey == .carriageReturn || event.specialKey == .enter,
+           flags.isEmpty,
+           viewMode == .list,
+           window?.firstResponder is FileListTableView {
+            switch FileListKeyboard.actionForReturn(
+                behavior: settings.returnKeyBehavior,
+                hasSelection: fileList.primarySelectedItem != nil,
+                isRenaming: fileList.isRenaming
+            ) {
+            case .openSelection:
+                openSelected(nil)
+                return nil
+            case .renameSelection:
+                renameSelection(nil)
+                return nil
+            case .none:
+                break
+            }
         }
         return event
     }
@@ -1024,6 +1046,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
     }
 
     @objc private func viewSettingsChanged() {
+        fileList.returnKeyBehavior = settings.returnKeyBehavior
         refreshChrome()
         guard fileAccess.accessStatus(for: history.current.url) == .granted else { return }
         if fileList.isRenaming || pendingRenameURL != nil {
