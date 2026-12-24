@@ -41,9 +41,11 @@ final class KeyboardUITests: XCTestCase {
 
         // Typing replaces the selection. A stem-only selection keeps ".txt".
         app.typeText("Memo")
-        app.typeKey(.return, modifierFlags: [])
+        // Existing rename tests commit with keypad Enter; Return can leave the field open.
+        app.typeKey(.enter, modifierFlags: [])
+        XCTAssertTrue(waitForAbsence(renameField(), timeout: 4), "Committing rename should close the name field")
         XCTAssertTrue(row("Memo.txt").waitForExistence(timeout: 8), app.debugDescription)
-        XCTAssertFalse(row("Notes.txt").exists)
+        XCTAssertTrue(waitForAbsence(row("Notes.txt"), timeout: 4), "Notes.txt should be gone after the stem rename")
         XCTAssertFalse(row("Memo").exists)
     }
 
@@ -87,10 +89,12 @@ final class KeyboardUITests: XCTestCase {
         let choice = returnKeyChoice(title, in: settings)
         XCTAssertTrue(choice.waitForExistence(timeout: 4), app.debugDescription)
         choice.click()
-        settings.typeKey("w", modifierFlags: .command)
-        XCTAssertTrue(waitForAbsence(settings, timeout: 4))
-        XCTAssertTrue(app.windows["Wayfinder"].waitForExistence(timeout: 4))
-        app.windows["Wayfinder"].click()
+        // Close Settings and wait for the file list. The main window title is not a
+        // reliable XCUI query after the Settings window has been key.
+        app.typeKey("w", modifierFlags: .command)
+        XCTAssertTrue(waitForAbsence(settings, timeout: 4), app.debugDescription)
+        XCTAssertTrue(app.tables["fileList"].waitForExistence(timeout: 4), app.debugDescription)
+        app.tables["fileList"].click()
     }
 
     private func returnKeyChoice(_ title: String, in settings: XCUIElement) -> XCUIElement {
