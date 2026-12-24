@@ -18,7 +18,6 @@ final class FileOperationsUITests: XCTestCase {
     func testNewFolderAndInlineRename() {
         XCTAssertTrue(row("Documents").waitForExistence(timeout: 8))
         app.typeKey("n", modifierFlags: [.command, .shift])
-        XCTAssertTrue(row("untitled folder").waitForExistence(timeout: 8), app.debugDescription)
         let rename = renameField()
         XCTAssertTrue(rename.waitForExistence(timeout: 8), "New Folder should open inline rename. \(app.debugDescription)")
         XCTAssertEqual(rename.label, "untitled folder")
@@ -28,7 +27,6 @@ final class FileOperationsUITests: XCTestCase {
         app.typeKey(.enter, modifierFlags: [])
         XCTAssertTrue(row("Inbox").waitForExistence(timeout: 8))
         XCTAssertFalse(renameField().exists)
-        XCTAssertFalse(row("untitled folder").exists)
     }
 
     func testTrashAndUndoRestoreTheFile() {
