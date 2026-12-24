@@ -68,9 +68,14 @@ public final class ViewSettingsStore {
     public private(set) var defaults: FolderViewPreferences
     private var overrides: [String: FolderViewPreferences]
     private let store: KeyValueStoring
+    private let identityKey: (URL) -> String
 
-    public init(store: KeyValueStoring) {
+    public init(
+        store: KeyValueStoring,
+        identityKey: @escaping (URL) -> String = { FolderViewIdentity.key(for: $0) }
+    ) {
         self.store = store
+        self.identityKey = identityKey
         if let data = store.data(forKey: Self.storageKey),
            let payload = try? PropertyListDecoder().decode(Payload.self, from: data) {
             showHiddenFiles = payload.showHiddenFiles
@@ -91,11 +96,14 @@ public final class ViewSettingsStore {
     }
 
     public func preferences(for url: URL) -> FolderViewPreferences {
-        overrides[url.canonicalForNavigation.path] ?? defaults
+        if let key = storedOverrideKey(for: url) {
+            return overrides[key] ?? defaults
+        }
+        return defaults
     }
 
     public func hasOverride(for url: URL) -> Bool {
-        overrides[url.canonicalForNavigation.path] != nil
+        storedOverrideKey(for: url) != nil
     }
 
     public func setDefault(_ preferences: FolderViewPreferences) {
@@ -104,12 +112,17 @@ public final class ViewSettingsStore {
     }
 
     public func setOverride(_ preferences: FolderViewPreferences, for url: URL) {
-        overrides[url.canonicalForNavigation.path] = preferences
+        let key = identityKey(url)
+        overrides[key] = preferences
+        removeLegacyPathKeys(for: url, keeping: key)
         save()
     }
 
     public func clearOverride(for url: URL) {
-        overrides.removeValue(forKey: url.canonicalForNavigation.path)
+        if let key = storedOverrideKey(for: url) {
+            overrides.removeValue(forKey: key)
+        }
+        removeLegacyPathKeys(for: url, keeping: nil)
         save()
     }
 
@@ -126,14 +139,40 @@ public final class ViewSettingsStore {
 
     /// Column clicks and the View menu edit the override when one exists, otherwise the global default.
     public func updateEffective(for url: URL, _ mutate: (inout FolderViewPreferences) -> Void) {
-        let key = url.canonicalForNavigation.path
-        if var existing = overrides[key] {
+        if let key = storedOverrideKey(for: url), var existing = overrides[key] {
             mutate(&existing)
-            overrides[key] = existing
+            let stable = identityKey(url)
+            overrides[stable] = existing
+            if key != stable {
+                overrides.removeValue(forKey: key)
+            }
+            removeLegacyPathKeys(for: url, keeping: stable)
         } else {
             mutate(&defaults)
         }
         save()
+    }
+
+    /// Prefer the remount-stable identity. Fall back to the older path keys so
+    /// overrides saved before volume identity still apply at the same path.
+    private func storedOverrideKey(for url: URL) -> String? {
+        let stable = identityKey(url)
+        if overrides[stable] != nil { return stable }
+        for legacy in legacyPathKeys(for: url) where overrides[legacy] != nil {
+            return legacy
+        }
+        return nil
+    }
+
+    private func legacyPathKeys(for url: URL) -> [String] {
+        let path = url.canonicalForNavigation.path
+        return [path, "path:\(path)"]
+    }
+
+    private func removeLegacyPathKeys(for url: URL, keeping key: String?) {
+        for legacy in legacyPathKeys(for: url) where legacy != key {
+            overrides.removeValue(forKey: legacy)
+        }
     }
 
     private func save() {

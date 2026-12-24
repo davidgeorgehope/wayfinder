@@ -65,6 +65,16 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         probe.setAccessibilityValue("")
         return probe
     }()
+    /// Visible names in list order, so UI tests can assert folders-on-top
+    /// without depending on row frames.
+    private let orderProbe: NSView = {
+        let probe = NSView(frame: NSRect(x: 0, y: 0, width: 1, height: 1))
+        probe.setAccessibilityElement(true)
+        probe.setAccessibilityIdentifier("fileList.order")
+        probe.setAccessibilityLabel("List order")
+        probe.setAccessibilityValue("")
+        return probe
+    }()
     /// Publishes the inline-rename selection so UI tests can assert the stem
     /// without reading the field editor.
     private let renameProbe: NSView = {
@@ -97,6 +107,7 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         publishRenameSelection("")
         items = []
         tableView.reloadData()
+        publishListOrder()
         scrollView.isHidden = false
         grantView.isHidden = true
         failureLabel.isHidden = true
@@ -127,6 +138,7 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         suppressSort = false
         tableView.reloadData()
         publishCutState()
+        publishListOrder()
         scrollView.isHidden = false
         grantView.isHidden = true
         failureLabel.isHidden = true
@@ -141,6 +153,7 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         stopSpinner()
         items = []
         tableView.reloadData()
+        publishListOrder()
         grantView.configure(title: title, message: message)
         grantView.isHidden = false
         scrollView.isHidden = true
@@ -153,6 +166,8 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
     func showFailure(_ message: String) {
         state = .failure
         stopSpinner()
+        items = []
+        publishListOrder()
         failureLabel.stringValue = message
         failureLabel.isHidden = false
         retryButton.isHidden = false
@@ -604,6 +619,8 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         statusBar.addSubview(layoutProbe)
         cutProbe.translatesAutoresizingMaskIntoConstraints = false
         statusBar.addSubview(cutProbe)
+        orderProbe.translatesAutoresizingMaskIntoConstraints = false
+        statusBar.addSubview(orderProbe)
         renameProbe.translatesAutoresizingMaskIntoConstraints = false
         statusBar.addSubview(renameProbe)
 
@@ -644,6 +661,10 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
             cutProbe.centerYAnchor.constraint(equalTo: statusBar.centerYAnchor),
             cutProbe.widthAnchor.constraint(equalToConstant: 4),
             cutProbe.heightAnchor.constraint(equalToConstant: 4),
+            orderProbe.trailingAnchor.constraint(equalTo: cutProbe.leadingAnchor, constant: -4),
+            orderProbe.centerYAnchor.constraint(equalTo: statusBar.centerYAnchor),
+            orderProbe.widthAnchor.constraint(equalToConstant: 4),
+            orderProbe.heightAnchor.constraint(equalToConstant: 4),
             renameProbe.trailingAnchor.constraint(equalTo: cutProbe.leadingAnchor, constant: -4),
             renameProbe.centerYAnchor.constraint(equalTo: statusBar.centerYAnchor),
             renameProbe.widthAnchor.constraint(equalToConstant: 4),
@@ -762,6 +783,10 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         let names = items.filter { isPendingCut($0.url) }.map(\.name)
         cutProbe.setAccessibilityValue(names.joined(separator: ","))
         updateStatus()
+    }
+
+    private func publishListOrder() {
+        orderProbe.setAccessibilityValue(items.map(\.name).joined(separator: ","))
     }
 
     @objc private func doubleClicked() {

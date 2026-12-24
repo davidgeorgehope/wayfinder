@@ -61,7 +61,9 @@ struct SettingsView: View {
     var body: some View {
         Form {
             Toggle("Show hidden files", isOn: hiddenBinding)
+                .accessibilityIdentifier("settings.showHiddenFiles")
             Toggle("Folders on top", isOn: foldersBinding)
+                .accessibilityIdentifier("settings.foldersOnTop")
             Picker("Return key", selection: returnKeyBinding) {
                 Text("Open").tag(ReturnKeyBehavior.open)
                 Text("Rename").tag(ReturnKeyBehavior.rename)
@@ -79,6 +81,7 @@ struct SettingsView: View {
             Button("Reset all folder views") {
                 model.reset()
             }
+            .accessibilityIdentifier("settings.resetFolderViews")
         }
         .formStyle(.grouped)
         .padding(20)

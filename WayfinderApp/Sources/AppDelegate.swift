@@ -106,7 +106,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if arguments.contains("--ui-testing") {
             homeURL = (try? DemoFixture.makeHome()) ?? FileManager.default.temporaryDirectory
             fileAccess = DirectFileAccess()
-            settings = isolatedSettings()
+            settings = isolatedSettings(reset: !arguments.contains("--keep-view-settings"))
             return
         }
         if arguments.contains("--fresh-access") {
@@ -116,7 +116,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 coder: SecurityScopedBookmarkCoder(),
                 alwaysAllowedRoots: []
             )
-            settings = isolatedSettings()
+            settings = isolatedSettings(reset: true)
             return
         }
         #endif
@@ -145,10 +145,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         controller.start(awaitingAccessRestore: awaitingAccessRestore)
     }
 
-    private func isolatedSettings() -> ViewSettingsStore {
+    private func isolatedSettings(reset: Bool) -> ViewSettingsStore {
         let name = "wayfinder.uitest"
         let defaults = UserDefaults(suiteName: name) ?? .standard
-        defaults.removePersistentDomain(forName: name)
+        if reset {
+            defaults.removePersistentDomain(forName: name)
+        }
         return ViewSettingsStore(store: UserDefaultsKeyValueStore(defaults: defaults))
     }
 
