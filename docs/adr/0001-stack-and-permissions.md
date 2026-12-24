@@ -23,7 +23,7 @@ A Rust core or a cross-platform UI toolkit would add a second language and a non
 - **Default file access:** `SandboxedFileAccess`. It stores `URL.bookmarkData(options: [.withSecurityScope])` and calls `startAccessingSecurityScopedResource()` on launch. `DirectFileAccess` stays in the package for unit tests and the UI-test fixture. It is not the shipping default.
 - **First launch:** the window appears immediately. If Home is not covered by a bookmark, the list shows **Grant Folder Access…** and opens `NSOpenPanel` only after the user asks. One grant of `~` covers Desktop, Documents, and Downloads. The app container does not need a grant.
 - **Deferred on the Mac App Store build:** Open in Terminal, Open in Editor, and ejecting local disks. Those need process or disk rights the sandbox does not allow. They stay out until there is a sandbox-safe design.
-- **View settings:** global defaults and explicit per-folder overrides live in the app's own defaults (`ViewSettingsStore`). Wayfinder does not write `.DS_Store`.
+- **View settings:** global defaults and explicit per-folder overrides live in the app's own defaults (`ViewSettingsStore`). Overrides are keyed by volume identity plus the path inside that volume, so a remounted external drive keeps its view. Wayfinder does not write `.DS_Store`.
 - **Identity:** the app is named Wayfinder, uses a compass mark (teal field, amber needle), and does not reuse Finder's icon, name, or sidebar contents (no AirDrop, tags, or shared devices). That keeps the UI clear of App Store Guideline 5.2.5.
 
 ## Cold start

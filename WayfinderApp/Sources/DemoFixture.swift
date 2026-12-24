@@ -11,7 +11,7 @@ enum DemoFixture {
         }
         let documents = root.appendingPathComponent("Documents", isDirectory: true)
         try FileManager.default.createDirectory(at: documents.appendingPathComponent("Projects"), withIntermediateDirectories: true)
-        try FileManager.default.createDirectory(at: root.appendingPathComponent("Downloads"), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: root.appendingPathComponent("Downloads/Inbox"), withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: root.appendingPathComponent("Desktop"), withIntermediateDirectories: true)
         try Data("notes".utf8).write(to: documents.appendingPathComponent("Notes.txt"))
         try Data("zip".utf8).write(to: root.appendingPathComponent("Downloads/Archive.zip"))

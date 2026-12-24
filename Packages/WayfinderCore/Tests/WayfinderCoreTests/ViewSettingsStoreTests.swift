@@ -116,6 +116,94 @@ final class ViewSettingsStoreTests: XCTestCase {
         XCTAssertFalse(names.contains(".DS_Store"))
         XCTAssertTrue(names.isEmpty)
     }
+
+    func testChangingTheDefaultLeavesAnExplicitOverrideAlone() {
+        let store = ViewSettingsStore(store: InMemoryKeyValueStore())
+        let documents = URL(fileURLWithPath: "/Users/me/Documents")
+        let downloads = URL(fileURLWithPath: "/Users/me/Downloads")
+
+        store.setOverride(
+            FolderViewPreferences(foldersOnTop: false, sortKey: .kind, ascending: false),
+            for: documents
+        )
+        store.setDefault(FolderViewPreferences(foldersOnTop: true, sortKey: .size, ascending: false))
+
+        XCTAssertEqual(store.preferences(for: documents).sortKey, .kind)
+        XCTAssertFalse(store.preferences(for: documents).foldersOnTop)
+        XCTAssertEqual(store.preferences(for: downloads).sortKey, .size)
+        XCTAssertTrue(store.preferences(for: downloads).foldersOnTop)
+        XCTAssertFalse(store.preferences(for: downloads).ascending)
+    }
+
+    func testOverridesSurviveReloadFromTheSameStore() {
+        let memory = InMemoryKeyValueStore()
+        let store = ViewSettingsStore(store: memory)
+        let photos = URL(fileURLWithPath: "/Volumes/Archive/Photos")
+        store.setOverride(
+            FolderViewPreferences(foldersOnTop: false, sortKey: .dateModified, ascending: false),
+            for: photos
+        )
+
+        let reloaded = ViewSettingsStore(store: memory)
+        XCTAssertTrue(reloaded.hasOverride(for: photos))
+        XCTAssertEqual(reloaded.preferences(for: photos).sortKey, .dateModified)
+        XCTAssertFalse(reloaded.preferences(for: photos).foldersOnTop)
+        XCTAssertFalse(reloaded.preferences(for: photos).ascending)
+    }
+
+    func testOverrideFollowsTheVolumeWhenTheMountPathChanges() {
+        let firstMount = URL(fileURLWithPath: "/Volumes/Archive/Photos")
+        let remount = URL(fileURLWithPath: "/Volumes/Archive 1/Photos")
+        let otherFolder = URL(fileURLWithPath: "/Volumes/Archive 1/Movies")
+        let identity: (URL) -> String = { url in
+            let name = url.lastPathComponent
+            return "uuid:ARCHIVE-UUID|/\(name)"
+        }
+        let memory = InMemoryKeyValueStore()
+        let store = ViewSettingsStore(store: memory, identityKey: identity)
+        store.setOverride(
+            FolderViewPreferences(foldersOnTop: true, sortKey: .kind, ascending: true),
+            for: firstMount
+        )
+
+        XCTAssertTrue(store.hasOverride(for: remount))
+        XCTAssertEqual(store.preferences(for: remount).sortKey, .kind)
+        XCTAssertFalse(store.hasOverride(for: otherFolder))
+        XCTAssertEqual(store.preferences(for: otherFolder).sortKey, .name)
+
+        let reloaded = ViewSettingsStore(store: memory, identityKey: identity)
+        XCTAssertEqual(reloaded.preferences(for: remount).sortKey, .kind)
+        XCTAssertTrue(reloaded.preferences(for: remount).foldersOnTop)
+    }
+
+    func testLegacyPathOverrideStillAppliesAndMovesToTheStableKey() throws {
+        let memory = InMemoryKeyValueStore()
+        let documents = URL(fileURLWithPath: "/Users/me/Documents")
+        let legacy = LegacyViewPayload(
+            showHiddenFiles: false,
+            defaults: FolderViewPreferences(),
+            overrides: [
+                documents.path: FolderViewPreferences(foldersOnTop: false, sortKey: .size, ascending: true)
+            ]
+        )
+        memory.set(try PropertyListEncoder().encode(legacy), forKey: ViewSettingsStore.storageKey)
+
+        let identity: (URL) -> String = { url in
+            "uuid:BOOT|\(url.canonicalForNavigation.path)"
+        }
+        let store = ViewSettingsStore(store: memory, identityKey: identity)
+        XCTAssertTrue(store.hasOverride(for: documents))
+        XCTAssertEqual(store.preferences(for: documents).sortKey, .size)
+        XCTAssertFalse(store.preferences(for: documents).foldersOnTop)
+
+        store.updateEffective(for: documents) { $0.ascending = false }
+        let reloaded = ViewSettingsStore(store: memory, identityKey: identity)
+        XCTAssertFalse(reloaded.preferences(for: documents).ascending)
+        XCTAssertEqual(reloaded.preferences(for: documents).sortKey, .size)
+
+        let otherPath = URL(fileURLWithPath: "/Users/me/Documents-copy")
+        XCTAssertFalse(reloaded.hasOverride(for: otherPath))
+    }
 }
 
 /// Matches the view-settings payload written before Return-key behavior existed.

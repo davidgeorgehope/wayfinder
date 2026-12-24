@@ -21,7 +21,7 @@ Issues track the feature wishlist and design decisions. The three priorities abo
 
 Wayfinder is a sandboxed Mac App Store app: Swift and AppKit, macOS 14+. The stack, startup budget, FSEvents plan, and bookmark rules are in [docs/adr/0001-stack-and-permissions.md](docs/adr/0001-stack-and-permissions.md).
 
-Back, Forward, Up, and Home stay in the toolbar. The path bar under the toolbar is clickable; ⌘L or ⌃L edits it, with `~` and Tab completion. Folders sort above files. Nothing here writes `.DS_Store`.
+Back, Forward, Up, and Home stay in the toolbar. The path bar under the toolbar is clickable; ⌘L or ⌃L edits it, with `~` and Tab completion. Folders sort above files. View ▸ Remember This Folder's View keeps a folder's sort; otherwise the default applies everywhere. Those choices live in Wayfinder and follow a volume if it remounts. Nothing here writes `.DS_Store`. Settings ▸ Reset all folder views clears them.
 
 The first time you open Home, choose **Grant Folder Access…** and allow your home folder. That one grant covers Desktop, Documents, and Downloads.
 

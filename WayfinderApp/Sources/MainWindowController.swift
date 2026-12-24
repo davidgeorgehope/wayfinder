@@ -197,6 +197,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
 
     @objc func rememberFolderView(_ sender: Any?) {
         settings.setOverride(settings.preferences(for: history.current.url), for: history.current.url)
+        NotificationCenter.default.post(name: .wayfinderViewSettingsChanged, object: settings)
     }
 
     @objc func useDefaultFolderView(_ sender: Any?) {
