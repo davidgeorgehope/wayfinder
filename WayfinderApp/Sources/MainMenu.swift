@@ -98,7 +98,7 @@ enum MainMenu {
         menu.addItem(withTitle: "Select All", action: #selector(StandardEditActions.selectAll(_:)), keyEquivalent: "a")
         menu.addItem(.separator())
         menu.addItem(withTitle: "Duplicate", action: #selector(MainWindowController.duplicateSelection(_:)), keyEquivalent: "d")
-        menu.addItem(withTitle: "Rename", action: #selector(MainWindowController.renameSelection(_:)), keyEquivalent: "")
+        menu.addItem(withTitle: "Rename", action: #selector(MainWindowController.renameSelection(_:)), keyEquivalent: functionKey(NSF2FunctionKey))
         return menu
     }
 

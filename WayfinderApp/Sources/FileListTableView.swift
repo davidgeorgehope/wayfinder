@@ -1,9 +1,12 @@
 import AppKit
 import Quartz
+import WayfinderCore
 
 final class FileListTableView: NSTableView, NSSpringLoadingDestination {
     var onOpenSelection: (() -> Void)?
     var onRenameSelection: (() -> Void)?
+    var returnKeyBehavior: ReturnKeyBehavior = .open
+    var isRenaming: () -> Bool = { false }
     var onQuickLook: (() -> Void)?
     var onTrashSelection: (() -> Void)?
     var onContextMenu: ((Int) -> NSMenu?)?
@@ -15,7 +18,18 @@ final class FileListTableView: NSTableView, NSSpringLoadingDestination {
 
     override func keyDown(with event: NSEvent) {
         if event.specialKey == .carriageReturn || event.specialKey == .enter {
-            onOpenSelection?()
+            switch FileListKeyboard.actionForReturn(
+                behavior: returnKeyBehavior,
+                hasSelection: selectedRow >= 0,
+                isRenaming: isRenaming()
+            ) {
+            case .openSelection:
+                onOpenSelection?()
+            case .renameSelection:
+                onRenameSelection?()
+            case .none:
+                break
+            }
             return
         }
         if event.keyCode == 120 { // F2

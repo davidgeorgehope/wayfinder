@@ -46,6 +46,43 @@ final class ViewSettingsStoreTests: XCTestCase {
         XCTAssertEqual(store.preferences(for: documents).sortKey, .name)
         XCTAssertTrue(store.preferences(for: documents).foldersOnTop)
         XCTAssertFalse(store.hasOverride(for: downloads))
+        XCTAssertEqual(store.returnKeyBehavior, .open)
+    }
+
+    func testReturnKeyDefaultsToOpenAndPersistsRename() {
+        let memory = InMemoryKeyValueStore()
+        let store = ViewSettingsStore(store: memory)
+        XCTAssertEqual(store.returnKeyBehavior, .open)
+
+        store.returnKeyBehavior = .rename
+        let reloaded = ViewSettingsStore(store: memory)
+        XCTAssertEqual(reloaded.returnKeyBehavior, .rename)
+
+        reloaded.returnKeyBehavior = .open
+        XCTAssertEqual(ViewSettingsStore(store: memory).returnKeyBehavior, .open)
+    }
+
+    func testUnknownReturnKeyValueFallsBackToOpen() {
+        let memory = InMemoryKeyValueStore()
+        memory.set(Data("sideways".utf8), forKey: ViewSettingsStore.returnKeyStorageKey)
+        let store = ViewSettingsStore(store: memory)
+        XCTAssertEqual(store.returnKeyBehavior, .open)
+    }
+
+    func testLegacyViewSettingsPayloadKeepsFolderChoicesAndOpensOnReturn() throws {
+        let memory = InMemoryKeyValueStore()
+        let legacy = LegacyViewPayload(
+            showHiddenFiles: true,
+            defaults: FolderViewPreferences(foldersOnTop: false, sortKey: .size, ascending: false),
+            overrides: [:]
+        )
+        memory.set(try PropertyListEncoder().encode(legacy), forKey: ViewSettingsStore.storageKey)
+
+        let store = ViewSettingsStore(store: memory)
+        XCTAssertTrue(store.showHiddenFiles)
+        XCTAssertEqual(store.defaults.sortKey, .size)
+        XCTAssertFalse(store.defaults.foldersOnTop)
+        XCTAssertEqual(store.returnKeyBehavior, .open)
     }
 
     func testCorruptPayloadFallsBackToDefaults() {
@@ -54,6 +91,7 @@ final class ViewSettingsStoreTests: XCTestCase {
         let store = ViewSettingsStore(store: memory)
         XCTAssertEqual(store.defaults, FolderViewPreferences())
         XCTAssertFalse(store.showHiddenFiles)
+        XCTAssertEqual(store.returnKeyBehavior, .open)
     }
 
     func testUserDefaultsAdapterRoundTrip() {
@@ -78,4 +116,11 @@ final class ViewSettingsStoreTests: XCTestCase {
         XCTAssertFalse(names.contains(".DS_Store"))
         XCTAssertTrue(names.isEmpty)
     }
+}
+
+/// Matches the view-settings payload written before Return-key behavior existed.
+private struct LegacyViewPayload: Codable {
+    var showHiddenFiles: Bool
+    var defaults: FolderViewPreferences
+    var overrides: [String: FolderViewPreferences]
 }
