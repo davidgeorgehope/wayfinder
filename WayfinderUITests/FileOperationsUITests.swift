@@ -82,8 +82,10 @@ final class FileOperationsUITests: XCTestCase {
         return app.descendants(matching: .any)["fileList.rename"]
     }
 
+    /// The open contextual menu is attached to the window. Menu-bar menus live
+    /// under the menu bar, so this query does not see Edit ▸ Rename.
     private func contextMenu() -> XCUIElement {
-        app.menus["Wayfinder Context"]
+        app.windows.firstMatch.menus.firstMatch
     }
 
     private func rightClickEmptyListArea() {

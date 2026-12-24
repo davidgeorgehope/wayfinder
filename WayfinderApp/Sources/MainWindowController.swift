@@ -1268,7 +1268,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
     }
 
     private func contextMenu(for item: DirectoryItem?) -> NSMenu {
-        let menu = NSMenu(title: "Wayfinder Context")
+        let menu = NSMenu()
         menu.autoenablesItems = false
         if let item {
             addMenuItem(menu, "Open", #selector(openSelected(_:)), enabled: true)
