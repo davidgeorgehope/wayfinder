@@ -575,6 +575,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
                 return nil
             }
         }
+        if chars == "n", flags == [.command, .shift] {
+            newFolder(nil)
+            return nil
+        }
         if chars == "h", flags == [.command, .shift] {
             goHome(nil)
             return nil

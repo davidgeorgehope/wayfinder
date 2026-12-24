@@ -207,6 +207,7 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
             cell.textField?.drawsBackground = cell.textField?.isEditable == true
             if cell.textField?.isEditable == true {
                 cell.textField?.setAccessibilityIdentifier("fileList.rename")
+                cell.textField?.setAccessibilityLabel(item.name)
             } else {
                 cell.textField?.setAccessibilityIdentifier(item.name)
             }
@@ -727,12 +728,13 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
               let row = items.firstIndex(where: { $0.url.representsSameLocation(as: url) }),
               let cell = tableView.view(atColumn: 0, row: row, makeIfNecessary: false) as? NSTableCellView,
               let field = cell.textField else { return }
+        let item = items[row]
         field.isEditable = true
         field.isBordered = true
         field.drawsBackground = true
         field.setAccessibilityIdentifier("fileList.rename")
+        field.setAccessibilityLabel(item.name)
         view.window?.makeFirstResponder(field)
-        let item = items[row]
         let range = FileNameRules.renameSelection(for: item.name, isDirectory: item.sortsAsFolder)
         field.currentEditor()?.selectedRange = range
     }

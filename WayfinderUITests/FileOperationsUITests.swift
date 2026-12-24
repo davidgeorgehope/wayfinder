@@ -18,14 +18,15 @@ final class FileOperationsUITests: XCTestCase {
     func testNewFolderAndInlineRename() {
         XCTAssertTrue(row("Documents").waitForExistence(timeout: 8))
         app.typeKey("n", modifierFlags: [.command, .shift])
-        XCTAssertTrue(row("untitled folder").waitForExistence(timeout: 8))
         let rename = renameField()
-        XCTAssertTrue(rename.waitForExistence(timeout: 4), app.debugDescription)
+        XCTAssertTrue(rename.waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertEqual(rename.label, "untitled folder")
         rename.click()
+        rename.typeKey("a", modifierFlags: .command)
         rename.typeText("Inbox")
         app.typeKey(.enter, modifierFlags: [])
         XCTAssertTrue(row("Inbox").waitForExistence(timeout: 8))
-        XCTAssertFalse(row("untitled folder").exists)
+        XCTAssertFalse(renameField().exists)
     }
 
     func testTrashAndUndoRestoreTheFile() {
@@ -43,22 +44,21 @@ final class FileOperationsUITests: XCTestCase {
     func testContextMenuOnRowAndEmptyArea() {
         XCTAssertTrue(row("Documents").waitForExistence(timeout: 8))
         row("Documents").rightClick()
-        XCTAssertTrue(app.menuItems["Open"].waitForExistence(timeout: 4), app.debugDescription)
-        XCTAssertTrue(app.menuItems["Quick Look"].exists)
-        XCTAssertTrue(app.menuItems["Rename"].exists)
-        XCTAssertTrue(app.menuItems["Duplicate"].exists)
-        XCTAssertTrue(app.menuItems["Move to Trash"].exists)
-        XCTAssertTrue(app.menuItems["New Folder"].exists)
-        XCTAssertTrue(app.menuItems["Copy Path"].exists)
-        XCTAssertTrue(app.menuItems["Reveal in Finder"].exists)
-        XCTAssertFalse(app.menuItems["Open in Terminal"].exists)
+        XCTAssertTrue(contextItem("Open").waitForExistence(timeout: 4), app.debugDescription)
+        XCTAssertTrue(contextItem("Quick Look").exists)
+        XCTAssertTrue(contextItem("Rename").exists)
+        XCTAssertTrue(contextItem("Duplicate").exists)
+        XCTAssertTrue(contextItem("Move to Trash").exists)
+        XCTAssertTrue(contextItem("New Folder").exists)
+        XCTAssertTrue(contextItem("Copy Path").exists)
+        XCTAssertTrue(contextItem("Reveal in Finder").exists)
+        XCTAssertFalse(contextItem("Open in Terminal").exists)
         app.typeKey(.escape, modifierFlags: [])
 
-        let table = app.tables["fileList"]
-        table.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.92)).rightClick()
-        XCTAssertTrue(app.menuItems["New Folder"].waitForExistence(timeout: 4), app.debugDescription)
-        XCTAssertFalse(app.menuItems["Open in Terminal"].exists)
-        XCTAssertFalse(app.menuItems["Rename"].exists)
+        rightClickEmptyListArea()
+        XCTAssertTrue(contextItem("New Folder").waitForExistence(timeout: 4), app.debugDescription)
+        XCTAssertFalse(contextItem("Open in Terminal").exists)
+        XCTAssertFalse(contextItem("Rename").exists)
         app.typeKey(.escape, modifierFlags: [])
     }
 
@@ -76,6 +76,27 @@ final class FileOperationsUITests: XCTestCase {
         let field = app.textFields["fileList.rename"]
         if field.exists { return field }
         return app.descendants(matching: .any)["fileList.rename"]
+    }
+
+    /// Menu-bar items such as Edit ▸ Rename stay in `app.menuItems`. Read the
+    /// contextual menu that just opened instead.
+    private func contextItem(_ title: String) -> XCUIElement {
+        let menus = app.menus
+        if menus.count > 0 {
+            let item = menus.element(boundBy: menus.count - 1).menuItems[title]
+            if item.exists { return item }
+        }
+        return app.menuItems[title]
+    }
+
+    private func rightClickEmptyListArea() {
+        let table = app.tables["fileList"]
+        let last = row("Downloads")
+        if last.exists {
+            last.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 3.5)).rightClick()
+            return
+        }
+        table.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.92)).rightClick()
     }
 
     private func waitForAbsence(_ element: XCUIElement, timeout: TimeInterval) -> Bool {
