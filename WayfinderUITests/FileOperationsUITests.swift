@@ -47,6 +47,7 @@ final class FileOperationsUITests: XCTestCase {
         let rowMenu = contextMenu()
         XCTAssertTrue(rowMenu.waitForExistence(timeout: 4), app.debugDescription)
         XCTAssertTrue(rowMenu.menuItems["Open"].exists)
+        XCTAssertTrue(rowMenu.menuItems["Open With"].exists)
         XCTAssertTrue(rowMenu.menuItems["Quick Look"].exists)
         XCTAssertTrue(rowMenu.menuItems["Rename"].exists)
         XCTAssertTrue(rowMenu.menuItems["Duplicate"].exists)

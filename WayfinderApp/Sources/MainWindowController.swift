@@ -260,24 +260,25 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
     func menuNeedsUpdate(_ menu: NSMenu) {
         guard menu.title == "Open With" else { return }
         menu.removeAllItems()
-        guard let item = fileList.primarySelectedItem, !item.sortsAsFolder else {
+        guard let item = fileList.primarySelectedItem else {
             let empty = menu.addItem(withTitle: "No Applications", action: nil, keyEquivalent: "")
             empty.isEnabled = false
             return
         }
         let apps = FileOpening.applications(toOpen: item.url)
-        if apps.isEmpty {
-            let empty = menu.addItem(withTitle: "No Applications", action: nil, keyEquivalent: "")
-            empty.isEnabled = false
-            return
-        }
         for appURL in apps {
             let title = FileManager.default.displayName(atPath: appURL.path)
             let entry = menu.addItem(withTitle: title, action: #selector(openWithApp(_:)), keyEquivalent: "")
+            entry.target = self
             entry.representedObject = appURL
             entry.image = NSWorkspace.shared.icon(forFile: appURL.path)
             entry.image?.size = NSSize(width: 16, height: 16)
         }
+        if !apps.isEmpty {
+            menu.addItem(.separator())
+        }
+        let other = menu.addItem(withTitle: "Other…", action: #selector(openWithOther(_:)), keyEquivalent: "")
+        other.target = self
     }
 
     func windowWillClose(_ notification: Notification) {
@@ -1068,8 +1069,21 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
     }
 
     @objc func openWithApp(_ sender: NSMenuItem) {
-        guard let appURL = sender.representedObject as? URL, let item = fileList.primarySelectedItem else { return }
-        _ = FileOpening.open(item.url, withApplicationAt: appURL)
+        guard let appURL = sender.representedObject as? URL else { return }
+        openSelection(withApplicationAt: appURL)
+    }
+
+    @objc func openWithOther(_ sender: Any?) {
+        guard let application = FileOpening.chooseApplication() else { return }
+        openSelection(withApplicationAt: application)
+    }
+
+    private func openSelection(withApplicationAt application: URL) {
+        let selected = fileList.selectedItems
+        let targets = selected.isEmpty ? [] : selected
+        for item in targets {
+            _ = FileOpening.open(item.url, withApplicationAt: application)
+        }
     }
 
     @objc func undo(_ sender: Any?) {
@@ -1272,13 +1286,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
         menu.autoenablesItems = false
         if let item {
             addMenuItem(menu, "Open", #selector(openSelected(_:)), enabled: true)
-            if !item.sortsAsFolder {
-                let openWith = NSMenuItem(title: "Open With", action: nil, keyEquivalent: "")
-                let submenu = NSMenu(title: "Open With")
-                submenu.delegate = self
-                openWith.submenu = submenu
-                menu.addItem(openWith)
-            }
+            let openWith = NSMenuItem(title: "Open With", action: nil, keyEquivalent: "")
+            let submenu = NSMenu(title: "Open With")
+            submenu.delegate = self
+            openWith.submenu = submenu
+            menu.addItem(openWith)
             addMenuItem(menu, "Quick Look", #selector(quickLookSelection(_:)), enabled: true)
             menu.addItem(.separator())
             addMenuItem(menu, "Rename", #selector(renameSelection(_:)), enabled: fileList.selectedItems.count == 1)

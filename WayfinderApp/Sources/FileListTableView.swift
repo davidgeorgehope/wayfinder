@@ -11,6 +11,7 @@ final class FileListTableView: NSTableView, NSSpringLoadingDestination {
     var quickLook: QuickLookController?
 
     private var springRow = -1
+    private var presentingMenu = false
 
     override func keyDown(with event: NSEvent) {
         if event.specialKey == .carriageReturn || event.specialKey == .enter {
@@ -32,13 +33,15 @@ final class FileListTableView: NSTableView, NSSpringLoadingDestination {
         super.keyDown(with: event)
     }
 
+    override func rightMouseDown(with event: NSEvent) {
+        presentContextMenu(with: event)
+    }
+
+    /// Control-click and the contextual-menu gesture both arrive here.
+    /// The menu is popped below the clicked row so the file name stays readable.
     override func menu(for event: NSEvent) -> NSMenu? {
-        let point = convert(event.locationInWindow, from: nil)
-        let row = self.row(at: point)
-        if row >= 0, !selectedRowIndexes.contains(row) {
-            selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
-        }
-        return onContextMenu?(row)
+        presentContextMenu(with: event)
+        return nil
     }
 
     override func acceptsPreviewPanelControl(_ panel: QLPreviewPanel!) -> Bool {
@@ -74,5 +77,35 @@ final class FileListTableView: NSTableView, NSSpringLoadingDestination {
 
     func springLoadingUpdated(_ draggingInfo: NSDraggingInfo) {
         springLoadingHighlightChanged(draggingInfo)
+    }
+
+    private func presentContextMenu(with event: NSEvent) {
+        guard !presentingMenu else { return }
+        let point = convert(event.locationInWindow, from: nil)
+        let clickedRow = row(at: point)
+        if clickedRow >= 0 {
+            if !selectedRowIndexes.contains(clickedRow) {
+                selectRowIndexes(IndexSet(integer: clickedRow), byExtendingSelection: false)
+            }
+        } else {
+            deselectAll(nil)
+        }
+        guard let menu = onContextMenu?(clickedRow) else { return }
+        presentingMenu = true
+        menu.popUp(positioning: nil, at: menuOrigin(for: point, row: clickedRow), in: self)
+        presentingMenu = false
+    }
+
+    /// Place the menu just below the clicked row, beside the pointer, so the
+    /// name in that row stays visible.
+    private func menuOrigin(for point: NSPoint, row: Int) -> NSPoint {
+        var origin = point
+        origin.x += 12
+        if row >= 0 {
+            origin.y = rect(ofRow: row).maxY + 2
+        } else {
+            origin.y += 4
+        }
+        return origin
     }
 }

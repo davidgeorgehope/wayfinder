@@ -259,7 +259,7 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
 
     func tableView(_ tableView: NSTableView, pasteboardWriterForRow row: Int) -> NSPasteboardWriting? {
         guard items.indices.contains(row) else { return nil }
-        return items[row].url as NSURL
+        return FileDragWriter(url: items[row].url)
     }
 
     func tableView(
@@ -272,7 +272,7 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         let destination = dropDestination(row: row, operation: dropOperation)
         guard destination != nil else { return [] }
         tableView.setDropRow(dropOperation == .on ? row : -1, dropOperation: dropOperation == .on ? .on : .above)
-        return optionCopy(info) ? .copy : .move
+        return DragPasteboard.wantsCopy(info) ? .copy : .move
     }
 
     func tableView(
@@ -284,7 +284,7 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         guard let destination = dropDestination(row: row, operation: dropOperation) else { return false }
         let urls = draggedURLs(from: info)
         guard !urls.isEmpty else { return false }
-        onDrop?(urls, destination, optionCopy(info))
+        onDrop?(urls, destination, DragPasteboard.wantsCopy(info))
         return true
     }
 
@@ -747,13 +747,6 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
     }
 
     private func draggedURLs(from info: NSDraggingInfo) -> [URL] {
-        let urls = info.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [
-            .urlReadingFileURLsOnly: true
-        ]) as? [URL]
-        return urls ?? []
-    }
-
-    private func optionCopy(_ info: NSDraggingInfo) -> Bool {
-        NSEvent.modifierFlags.contains(.option)
+        DragPasteboard.fileURLs(from: info.draggingPasteboard)
     }
 }

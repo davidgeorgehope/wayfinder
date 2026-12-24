@@ -143,7 +143,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         proposedChildIndex index: Int
     ) -> NSDragOperation {
         guard item is SidebarRow else { return [] }
-        return NSEvent.modifierFlags.contains(.option) ? .copy : .move
+        return DragPasteboard.wantsCopy(info) ? .copy : .move
     }
 
     func outlineView(
@@ -153,11 +153,9 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         childIndex index: Int
     ) -> Bool {
         guard let row = item as? SidebarRow else { return false }
-        let urls = info.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [
-            .urlReadingFileURLsOnly: true
-        ]) as? [URL] ?? []
+        let urls = DragPasteboard.fileURLs(from: info.draggingPasteboard)
         guard !urls.isEmpty else { return false }
-        onDrop?(urls, row.url, NSEvent.modifierFlags.contains(.option))
+        onDrop?(urls, row.url, DragPasteboard.wantsCopy(info))
         return true
     }
 

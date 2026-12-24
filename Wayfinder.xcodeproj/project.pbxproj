@@ -13,6 +13,7 @@
 		3379B3499F1F75A7890573E3 /* CompassMarkView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 44573D8B8C393BCD9C4284B4 /* CompassMarkView.swift */; };
 		0204A88C2FBA4409C77AEE3B /* DemoFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A1F5A3313F8B6B24295227F /* DemoFixture.swift */; };
 		B43FA29A0D07F8CF36A90ED7 /* DirectoryWatcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5FBC6FE97F2549D33EC39EC /* DirectoryWatcher.swift */; };
+		C6CC8BAD709B7646BEB37EC7 /* DragSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9C03FA1E9FAADD7498C4814 /* DragSupport.swift */; };
 		4B3380D4D0DB6E42EEB2B096 /* FileListTableView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8FF7FAA6898364490E077DB0 /* FileListTableView.swift */; };
 		5A9ACA1365FC5992A31F81E6 /* FileListViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = E63DA29A31A559C372495D3E /* FileListViewController.swift */; };
 		BDD1F7095E84B3E0481AAD9B /* FileOpening.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC568C6339C853CAD08D74FD /* FileOpening.swift */; };
@@ -63,6 +64,7 @@
 		44573D8B8C393BCD9C4284B4 /* CompassMarkView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompassMarkView.swift; sourceTree = "<group>"; };
 		2A1F5A3313F8B6B24295227F /* DemoFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoFixture.swift; sourceTree = "<group>"; };
 		C5FBC6FE97F2549D33EC39EC /* DirectoryWatcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DirectoryWatcher.swift; sourceTree = "<group>"; };
+		F9C03FA1E9FAADD7498C4814 /* DragSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DragSupport.swift; sourceTree = "<group>"; };
 		8FF7FAA6898364490E077DB0 /* FileListTableView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileListTableView.swift; sourceTree = "<group>"; };
 		E63DA29A31A559C372495D3E /* FileListViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileListViewController.swift; sourceTree = "<group>"; };
 		BC568C6339C853CAD08D74FD /* FileOpening.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileOpening.swift; sourceTree = "<group>"; };
@@ -157,6 +159,7 @@
 				44573D8B8C393BCD9C4284B4 /* CompassMarkView.swift */,
 				2A1F5A3313F8B6B24295227F /* DemoFixture.swift */,
 				C5FBC6FE97F2549D33EC39EC /* DirectoryWatcher.swift */,
+				F9C03FA1E9FAADD7498C4814 /* DragSupport.swift */,
 				8FF7FAA6898364490E077DB0 /* FileListTableView.swift */,
 				E63DA29A31A559C372495D3E /* FileListViewController.swift */,
 				BC568C6339C853CAD08D74FD /* FileOpening.swift */,
@@ -339,6 +342,7 @@
 				3379B3499F1F75A7890573E3 /* CompassMarkView.swift in Sources */,
 				0204A88C2FBA4409C77AEE3B /* DemoFixture.swift in Sources */,
 				B43FA29A0D07F8CF36A90ED7 /* DirectoryWatcher.swift in Sources */,
+				C6CC8BAD709B7646BEB37EC7 /* DragSupport.swift in Sources */,
 				4B3380D4D0DB6E42EEB2B096 /* FileListTableView.swift in Sources */,
 				5A9ACA1365FC5992A31F81E6 /* FileListViewController.swift in Sources */,
 				BDD1F7095E84B3E0481AAD9B /* FileOpening.swift in Sources */,

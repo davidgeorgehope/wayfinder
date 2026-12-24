@@ -16,7 +16,7 @@ final class SegmentButton: NSButton {
     }
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
-        url == nil ? [] : (NSEvent.modifierFlags.contains(.option) ? .copy : .move)
+        url == nil ? [] : (DragPasteboard.wantsCopy(sender) ? .copy : .move)
     }
 
     override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
@@ -29,11 +29,9 @@ final class SegmentButton: NSButton {
 
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
         guard let url else { return false }
-        let urls = sender.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [
-            .urlReadingFileURLsOnly: true
-        ]) as? [URL] ?? []
+        let urls = DragPasteboard.fileURLs(from: sender.draggingPasteboard)
         guard !urls.isEmpty else { return false }
-        onDrop?(urls, url, NSEvent.modifierFlags.contains(.option))
+        onDrop?(urls, url, DragPasteboard.wantsCopy(sender))
         return true
     }
 }

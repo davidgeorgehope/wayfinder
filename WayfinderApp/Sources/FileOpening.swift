@@ -1,4 +1,5 @@
 import AppKit
+import UniformTypeIdentifiers
 
 enum FileOpening {
     /// Opens a file with its default app. Starts security-scoped access when the
@@ -27,6 +28,19 @@ enum FileOpening {
             )
             return true
         }
+    }
+
+    static func chooseApplication() -> URL? {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.allowedContentTypes = [.application]
+        panel.directoryURL = URL(fileURLWithPath: "/Applications")
+        panel.prompt = "Choose"
+        panel.message = "Choose an application to open the selection."
+        guard panel.runModal() == .OK else { return nil }
+        return panel.url
     }
 
     static func revealInFinder(_ urls: [URL]) {
