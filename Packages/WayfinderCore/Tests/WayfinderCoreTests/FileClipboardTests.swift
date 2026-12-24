@@ -51,9 +51,35 @@ final class FileClipboardTests: XCTestCase {
         XCTAssertFalse(clipboard.hasPendingCut)
         XCTAssertFalse(clipboard.isPendingCut(notes))
         XCTAssertTrue(clipboard.urls.isEmpty)
+        XCTAssertNil(clipboard.transferMode(forceMove: false))
 
         clipboard.copy([notes])
         XCTAssertFalse(clipboard.cancelPendingCut())
+        XCTAssertEqual(clipboard.mode, .copy)
+        XCTAssertEqual(clipboard.urls.map(\.lastPathComponent), ["Notes.txt"])
+    }
+
+    func testEscapeAfterCutRestoresTheCopyThatPrecededIt() {
+        let clipboard = FileClipboard()
+        clipboard.copy([notes])
+        clipboard.cut([archive])
+
+        XCTAssertTrue(clipboard.hasPendingCut)
+        XCTAssertTrue(clipboard.cancelPendingCut())
+        XCTAssertFalse(clipboard.hasPendingCut)
+        XCTAssertEqual(clipboard.mode, .copy)
+        XCTAssertEqual(clipboard.urls.map(\.lastPathComponent), ["Notes.txt"])
+        XCTAssertEqual(clipboard.transferMode(forceMove: false), .copy)
+        XCTAssertFalse(clipboard.isPendingCut(archive))
+    }
+
+    func testEscapeAfterASecondCutStillRestoresTheEarlierCopy() {
+        let clipboard = FileClipboard()
+        clipboard.copy([notes])
+        clipboard.cut([archive])
+        clipboard.cut([folder])
+
+        XCTAssertTrue(clipboard.cancelPendingCut())
         XCTAssertEqual(clipboard.mode, .copy)
         XCTAssertEqual(clipboard.urls.map(\.lastPathComponent), ["Notes.txt"])
     }

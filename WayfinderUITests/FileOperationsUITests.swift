@@ -18,8 +18,9 @@ final class FileOperationsUITests: XCTestCase {
     func testNewFolderAndInlineRename() {
         XCTAssertTrue(row("Documents").waitForExistence(timeout: 8))
         app.typeKey("n", modifierFlags: [.command, .shift])
+        XCTAssertTrue(row("untitled folder").waitForExistence(timeout: 8), app.debugDescription)
         let rename = renameField()
-        XCTAssertTrue(rename.waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertTrue(rename.waitForExistence(timeout: 8), "New Folder should open inline rename. \(app.debugDescription)")
         XCTAssertEqual(rename.label, "untitled folder")
         rename.click()
         rename.typeKey("a", modifierFlags: .command)
@@ -27,6 +28,7 @@ final class FileOperationsUITests: XCTestCase {
         app.typeKey(.enter, modifierFlags: [])
         XCTAssertTrue(row("Inbox").waitForExistence(timeout: 8))
         XCTAssertFalse(renameField().exists)
+        XCTAssertFalse(row("untitled folder").exists)
     }
 
     func testTrashAndUndoRestoreTheFile() {
@@ -90,6 +92,42 @@ final class FileOperationsUITests: XCTestCase {
         app.typeKey(.escape, modifierFlags: [])
         XCTAssertTrue(waitForCutState("", timeout: 4), cutState())
         XCTAssertTrue(row("Notes.txt").exists)
+    }
+
+    func testEscapeCancelsCutSoPasteDoesNotCopyTheFiles() {
+        openFolder("Downloads")
+        XCTAssertTrue(row("Archive.zip").waitForExistence(timeout: 8))
+        row("Archive.zip").click()
+        app.typeKey("x", modifierFlags: .command)
+        XCTAssertTrue(waitForCutState("Archive.zip", timeout: 4), cutState())
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(waitForCutState("", timeout: 4), cutState())
+
+        app.typeKey("v", modifierFlags: .command)
+        XCTAssertTrue(row("Archive.zip").waitForExistence(timeout: 4))
+        XCTAssertFalse(row("Archive copy.zip").waitForExistence(timeout: 2))
+        XCTAssertTrue(row("Archive.zip").exists)
+    }
+
+    func testEscapeAfterCutRestoresTheEarlierCopy() {
+        openFolder("Documents")
+        XCTAssertTrue(row("Notes.txt").waitForExistence(timeout: 8))
+        row("Notes.txt").click()
+        app.typeKey("c", modifierFlags: .command)
+
+        button("toolbar.home").click()
+        openFolder("Downloads")
+        XCTAssertTrue(row("Archive.zip").waitForExistence(timeout: 8))
+        row("Archive.zip").click()
+        app.typeKey("x", modifierFlags: .command)
+        XCTAssertTrue(waitForCutState("Archive.zip", timeout: 4), cutState())
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(waitForCutState("", timeout: 4), cutState())
+
+        app.typeKey("v", modifierFlags: .command)
+        XCTAssertTrue(row("Notes.txt").waitForExistence(timeout: 8))
+        XCTAssertFalse(row("Archive copy.zip").exists)
+        XCTAssertTrue(row("Archive.zip").exists)
     }
 
     func testCutThenPasteMovesTheFile() {

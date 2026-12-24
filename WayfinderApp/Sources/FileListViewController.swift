@@ -93,9 +93,14 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
     }
 
     func setPendingCutURLs(_ urls: [URL]) {
+        let unchanged = pendingCutURLs.count == urls.count && zip(pendingCutURLs, urls).allSatisfy {
+            $0.representsSameLocation(as: $1)
+        }
         pendingCutURLs = urls
         publishCutState()
-        guard state == .browsing else { return }
+        guard state == .browsing, !unchanged else { return }
+        // Reloading while the name field is open ends inline rename.
+        guard !isRenaming else { return }
         tableView.reloadData()
     }
 
@@ -195,16 +200,26 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         beginRename(item.url)
     }
 
-    func beginRename(_ url: URL) {
-        guard state == .browsing, let row = items.firstIndex(where: { $0.url.representsSameLocation(as: url) }) else { return }
+    @discardableResult
+    func beginRename(_ url: URL) -> Bool {
+        guard state == .browsing, let row = rowIndex(matching: url) else { return false }
         renamingURL = items[row].url
         renameCancelled = false
         tableView.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
         tableView.scrollRowToVisible(row)
+        tableView.layoutSubtreeIfNeeded()
         tableView.editColumn(0, row: row, with: nil, select: false)
         DispatchQueue.main.async { [weak self] in
             self?.selectRenameStem()
         }
+        return true
+    }
+
+    private func rowIndex(matching url: URL) -> Int? {
+        if let row = items.firstIndex(where: { $0.url.representsSameLocation(as: url) }) {
+            return row
+        }
+        return items.firstIndex(where: { $0.name == url.lastPathComponent })
     }
 
     func numberOfRows(in tableView: NSTableView) -> Int {

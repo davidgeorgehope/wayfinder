@@ -491,6 +491,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
         }
         fileList.onSortChange = { [weak self] key, ascending in
             guard let self else { return }
+            if self.fileList.isRenaming || self.pendingRenameURL != nil {
+                self.pendingReload = true
+                return
+            }
             self.capturePresentation()
             self.settings.updateEffective(for: self.history.current.url) { preferences in
                 preferences.sortKey = key
@@ -688,8 +692,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
                     self.allItems = items
                     self.applySort(restore: restore)
                     if let rename = self.pendingRenameURL {
-                        self.pendingRenameURL = nil
-                        self.fileList.beginRename(rename)
+                        self.startPendingRename(rename)
                     } else {
                         self.fileList.focusList()
                     }
@@ -701,7 +704,34 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
         }
     }
 
+    /// `editColumn` right after a reload can miss the new row. Start rename on
+    /// the next turn, and keep `pendingRenameURL` until the field actually opens.
+    private func startPendingRename(_ url: URL) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            guard let pending = self.pendingRenameURL, pending.representsSameLocation(as: url) || pending.lastPathComponent == url.lastPathComponent else {
+                return
+            }
+            if self.fileList.beginRename(pending) {
+                self.pendingRenameURL = nil
+                return
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
+                guard let self, let pending = self.pendingRenameURL else { return }
+                if self.fileList.beginRename(pending) {
+                    self.pendingRenameURL = nil
+                } else {
+                    self.fileList.focusList()
+                }
+            }
+        }
+    }
+
     private func applySort(restore: NavigationSnapshot?) {
+        if fileList.isRenaming {
+            pendingReload = true
+            return
+        }
         let preferences = settings.preferences(for: history.current.url)
         let sorter = DirectorySorter(
             foldersOnTop: preferences.foldersOnTop,
@@ -996,6 +1026,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
     @objc private func viewSettingsChanged() {
         refreshChrome()
         guard fileAccess.accessStatus(for: history.current.url) == .granted else { return }
+        if fileList.isRenaming || pendingRenameURL != nil {
+            pendingReload = true
+            return
+        }
         capturePresentation()
         applySort(restore: history.current)
     }
@@ -1155,8 +1189,30 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
     }
 
     private func cancelPendingCut() {
+        let cancelled = clipboard.pendingCutURLs
         guard clipboard.cancelPendingCut() else { return }
+        restorePasteboardAfterCancelledCut(cancelled)
         refreshCutAppearance()
+    }
+
+    /// Escape must not leave the cancelled cut on the system pasteboard, or the
+    /// next Paste copies those files. A copy from before the cut is put back.
+    private func restorePasteboardAfterCancelledCut(_ cancelled: [URL]) {
+        let board = NSPasteboard.general
+        let current = DragPasteboard.fileURLs(from: board)
+        let pasteboardStillHoldsCut = sameLocations(current, cancelled)
+        guard pasteboardStillHoldsCut || current.isEmpty else { return }
+        if clipboard.mode == .copy, clipboard.hasItems {
+            publishClipboardToPasteboard(clipboard.urls)
+        } else if pasteboardStillHoldsCut {
+            board.clearContents()
+        }
+    }
+
+    private func sameLocations(_ lhs: [URL], _ rhs: [URL]) -> Bool {
+        lhs.count == rhs.count && lhs.allSatisfy { left in
+            rhs.contains { $0.representsSameLocation(as: left) }
+        }
     }
 
     private func refreshCutAppearance() {

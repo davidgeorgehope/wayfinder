@@ -22,6 +22,8 @@ public struct FileClipboardSnapshot: Equatable, Sendable {
 /// survives navigation until Paste or Escape.
 public final class FileClipboard {
     public private(set) var snapshot: FileClipboardSnapshot?
+    /// Copy that was on the clipboard before the current cut, restored by Escape.
+    private var copyBeforeCut: FileClipboardSnapshot?
 
     public init() {}
 
@@ -36,22 +38,35 @@ public final class FileClipboard {
     public var pendingCutURLs: [URL] { hasPendingCut ? urls : [] }
 
     public func copy(_ urls: [URL]) {
+        copyBeforeCut = nil
         replace(urls, mode: .copy)
     }
 
     public func cut(_ urls: [URL]) {
+        if snapshot?.mode == .copy {
+            copyBeforeCut = snapshot
+        } else if snapshot?.mode != .cut {
+            copyBeforeCut = nil
+        }
         replace(urls, mode: .cut)
     }
 
     public func clear() {
         snapshot = nil
+        copyBeforeCut = nil
     }
 
-    /// Escape cancels a pending cut. Copied items stay available to paste again.
+    /// Escape cancels a pending cut. A copy made before that cut is restored.
+    /// Copied items that were never cut stay available to paste again.
     @discardableResult
     public func cancelPendingCut() -> Bool {
         guard hasPendingCut else { return false }
-        snapshot = nil
+        if let copyBeforeCut, !copyBeforeCut.isEmpty {
+            snapshot = copyBeforeCut
+        } else {
+            snapshot = nil
+        }
+        copyBeforeCut = nil
         return true
     }
 
@@ -75,6 +90,7 @@ public final class FileClipboard {
         guard snapshot?.mode == .cut, mode == .move else { return }
         if !stopped {
             snapshot = nil
+            copyBeforeCut = nil
             return
         }
         let remaining = urls.filter { url in
