@@ -255,8 +255,11 @@ final class DiskUsageScannerTests: XCTestCase {
         }
         let caller = DispatchQueue(label: "wayfinder.test.scan-caller")
         let callerFree = expectation(description: "caller stays free")
+        // `scan` cancels when its AsyncStream is released. Keep the stream
+        // alive for the rest of the test, matching a real caller that iterates it.
+        let hold = ScanStreamHold()
         caller.async {
-            _ = scanner.scan(root: self.root)
+            hold.stream = scanner.scan(root: self.root)
             caller.async {
                 callerFree.fulfill()
             }
@@ -264,6 +267,7 @@ final class DiskUsageScannerTests: XCTestCase {
         XCTAssertEqual(started.wait(timeout: .now() + 5), .success)
         wait(for: [callerFree], timeout: 0.5)
         gate.signal()
+        hold.stream = nil
     }
 
     func testBulkListingMatchesDirectoryNames() throws {
@@ -307,6 +311,10 @@ final class DiskUsageScannerTests: XCTestCase {
             return first
         }
     }
+}
+
+private final class ScanStreamHold: @unchecked Sendable {
+    var stream: AsyncStream<DiskUsageSnapshot>?
 }
 
 @_silgen_name("clonefile")
