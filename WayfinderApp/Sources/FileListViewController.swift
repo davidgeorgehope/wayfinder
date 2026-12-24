@@ -1,11 +1,21 @@
 import AppKit
 import WayfinderCore
 
-final class FileListViewController: NSViewController, NSTableViewDataSource, NSTableViewDelegate {
+final class FileListViewController: NSViewController, NSTableViewDataSource, NSTableViewDelegate, NSTextFieldDelegate {
     var onOpen: ((DirectoryItem) -> Void)?
     var onSortChange: ((SortKey, Bool) -> Void)?
     var onGrant: (() -> Void)?
     var onRetry: (() -> Void)?
+    var onSelectionChange: (([DirectoryItem]) -> Void)?
+    var onQuickLook: (() -> Void)?
+    var onTrash: (() -> Void)?
+    var onRenameCommit: ((DirectoryItem, String) -> String?)?
+    var onRenameEnded: (() -> Void)?
+    var onContextMenu: ((DirectoryItem?) -> NSMenu?)?
+    var onDrop: (([URL], URL, Bool) -> Void)?
+    var onSpringOpen: ((DirectoryItem) -> Void)?
+    var currentFolderURL: URL?
+    var quickLook: QuickLookController?
 
     private let tableView = FileListTableView()
     private let scrollView = NSScrollView()
@@ -28,6 +38,8 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
     }()
 
     private var items: [DirectoryItem] = []
+    private var renamingURL: URL?
+    private var renameCancelled = false
     private var spinnerToken = 0
     private var suppressSort = false
     private var fittedVisibleWidth: CGFloat = -1
@@ -57,6 +69,7 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
 
     func beginLoading() {
         state = .loading
+        renamingURL = nil
         items = []
         tableView.reloadData()
         scrollView.isHidden = false
@@ -144,10 +157,35 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
 
     var isBrowsing: Bool { state == .browsing }
 
+    var isRenaming: Bool { renamingURL != nil }
+
     var primarySelectedItem: DirectoryItem? {
         let row = tableView.selectedRow
         guard items.indices.contains(row) else { return nil }
         return items[row]
+    }
+
+    var selectedItems: [DirectoryItem] {
+        tableView.selectedRowIndexes.compactMap { row in
+            items.indices.contains(row) ? items[row] : nil
+        }
+    }
+
+    func beginRenameSelected() {
+        guard let item = primarySelectedItem else { return }
+        beginRename(item.url)
+    }
+
+    func beginRename(_ url: URL) {
+        guard state == .browsing, let row = items.firstIndex(where: { $0.url.representsSameLocation(as: url) }) else { return }
+        renamingURL = items[row].url
+        renameCancelled = false
+        tableView.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+        tableView.scrollRowToVisible(row)
+        tableView.editColumn(0, row: row, with: nil, select: false)
+        DispatchQueue.main.async { [weak self] in
+            self?.selectRenameStem()
+        }
     }
 
     func numberOfRows(in tableView: NSTableView) -> Int {
@@ -163,6 +201,15 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         switch tableColumn.identifier.rawValue {
         case "name":
             cell.textField?.stringValue = item.name
+            cell.textField?.delegate = self
+            cell.textField?.isEditable = renamingURL?.representsSameLocation(as: item.url) == true
+            cell.textField?.isBordered = cell.textField?.isEditable == true
+            cell.textField?.drawsBackground = cell.textField?.isEditable == true
+            if cell.textField?.isEditable == true {
+                cell.textField?.setAccessibilityIdentifier("fileList.rename")
+            } else {
+                cell.textField?.setAccessibilityIdentifier(item.name)
+            }
             let icon = NSWorkspace.shared.icon(forFile: item.url.path)
             icon.size = NSSize(width: 20, height: 20)
             cell.imageView?.image = icon
@@ -205,6 +252,39 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
 
     func tableViewSelectionDidChange(_ notification: Notification) {
         updateStatus()
+        onSelectionChange?(selectedItems)
+        quickLook?.updateIfVisible(selectedItems.map(\.url))
+    }
+
+    func tableView(_ tableView: NSTableView, pasteboardWriterForRow row: Int) -> NSPasteboardWriting? {
+        guard items.indices.contains(row) else { return nil }
+        return items[row].url as NSURL
+    }
+
+    func tableView(
+        _ tableView: NSTableView,
+        validateDrop info: NSDraggingInfo,
+        proposedRow row: Int,
+        proposedDropOperation dropOperation: NSTableView.DropOperation
+    ) -> NSDragOperation {
+        guard state == .browsing, currentFolderURL != nil else { return [] }
+        let destination = dropDestination(row: row, operation: dropOperation)
+        guard destination != nil else { return [] }
+        tableView.setDropRow(dropOperation == .on ? row : -1, dropOperation: dropOperation == .on ? .on : .above)
+        return optionCopy(info) ? .copy : .move
+    }
+
+    func tableView(
+        _ tableView: NSTableView,
+        acceptDrop info: NSDraggingInfo,
+        row: Int,
+        dropOperation: NSTableView.DropOperation
+    ) -> Bool {
+        guard let destination = dropDestination(row: row, operation: dropOperation) else { return false }
+        let urls = draggedURLs(from: info)
+        guard !urls.isEmpty else { return false }
+        onDrop?(urls, destination, optionCopy(info))
+        return true
     }
 
     private func configureTable() {
@@ -222,10 +302,35 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         tableView.allowsEmptySelection = true
         tableView.doubleAction = #selector(doubleClicked)
         tableView.target = self
+        tableView.quickLook = quickLook
         tableView.onOpenSelection = { [weak self] in
             guard let self, let item = self.primarySelectedItem else { return }
             self.onOpen?(item)
         }
+        tableView.onRenameSelection = { [weak self] in
+            self?.beginRenameSelected()
+        }
+        tableView.onQuickLook = { [weak self] in
+            self?.onQuickLook?()
+        }
+        tableView.onTrashSelection = { [weak self] in
+            self?.onTrash?()
+        }
+        tableView.onContextMenu = { [weak self] row in
+            guard let self else { return nil }
+            if row >= 0, self.items.indices.contains(row) {
+                return self.onContextMenu?(self.items[row])
+            }
+            return self.onContextMenu?(nil)
+        }
+        tableView.onSpringOpen = { [weak self] row in
+            guard let self, self.items.indices.contains(row), self.items[row].sortsAsFolder else { return }
+            self.onSpringOpen?(self.items[row])
+        }
+        tableView.registerForDraggedTypes([.fileURL])
+        tableView.setDraggingSourceOperationMask([.copy, .move], forLocal: true)
+        tableView.setDraggingSourceOperationMask([.copy, .move], forLocal: false)
+        tableView.setAccessibilityIdentifier("fileList")
 
         tableView.addTableColumn(column(id: "name", title: "Name", width: 280, min: 100, ascending: true, flexible: true))
         tableView.addTableColumn(column(id: "date", title: "Date Modified", width: 176, min: 160, ascending: SortKey.dateModified.preferredInitialAscending, flexible: false))
@@ -334,6 +439,10 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         let text = NSTextField(labelWithString: "")
         text.font = .systemFont(ofSize: 13)
         text.lineBreakMode = .byTruncatingTail
+        text.isEditable = false
+        text.isBordered = false
+        text.drawsBackground = false
+        text.isSelectable = false
         text.translatesAutoresizingMaskIntoConstraints = false
         cell.addSubview(text)
         cell.textField = text
@@ -549,5 +658,100 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
 
     @objc private func retryClicked() {
         onRetry?()
+    }
+
+    func attachQuickLook(_ controller: QuickLookController) {
+        quickLook = controller
+        tableView.quickLook = controller
+    }
+
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
+        if commandSelector == #selector(NSResponder.insertNewline(_:)) {
+            return !finishRename(control.stringValue, commit: true)
+        }
+        if commandSelector == #selector(NSResponder.cancelOperation(_:)) {
+            renameCancelled = true
+            renamingURL = nil
+            tableView.reloadData()
+            focusList()
+            onRenameEnded?()
+            return true
+        }
+        return false
+    }
+
+    func controlTextDidEndEditing(_ notification: Notification) {
+        guard renamingURL != nil, !renameCancelled else {
+            renameCancelled = false
+            return
+        }
+        guard let field = notification.object as? NSTextField else { return }
+        if !finishRename(field.stringValue, commit: true) {
+            if let url = renamingURL {
+                beginRename(url)
+            }
+        }
+    }
+
+    /// Returns true when the rename ended (committed, cancelled, or unchanged).
+    @discardableResult
+    private func finishRename(_ raw: String, commit: Bool) -> Bool {
+        guard let url = renamingURL, let item = items.first(where: { $0.url.representsSameLocation(as: url) }) else {
+            renamingURL = nil
+            return true
+        }
+        if !commit {
+            renamingURL = nil
+            tableView.reloadData()
+            return true
+        }
+        if raw == item.name {
+            renamingURL = nil
+            tableView.reloadData()
+            focusList()
+            onRenameEnded?()
+            return true
+        }
+        if let message = onRenameCommit?(item, raw) {
+            FileOperationAlert.message("Can’t rename “\(item.name)”", informative: message)
+            return false
+        }
+        renamingURL = nil
+        focusList()
+        onRenameEnded?()
+        return true
+    }
+
+    private func selectRenameStem() {
+        guard let url = renamingURL,
+              let row = items.firstIndex(where: { $0.url.representsSameLocation(as: url) }),
+              let cell = tableView.view(atColumn: 0, row: row, makeIfNecessary: false) as? NSTableCellView,
+              let field = cell.textField else { return }
+        field.isEditable = true
+        field.isBordered = true
+        field.drawsBackground = true
+        field.setAccessibilityIdentifier("fileList.rename")
+        view.window?.makeFirstResponder(field)
+        let item = items[row]
+        let range = FileNameRules.renameSelection(for: item.name, isDirectory: item.sortsAsFolder)
+        field.currentEditor()?.selectedRange = range
+    }
+
+    private func dropDestination(row: Int, operation: NSTableView.DropOperation) -> URL? {
+        if operation == .on, items.indices.contains(row), items[row].sortsAsFolder {
+            return items[row].url
+        }
+        return currentFolderURL
+    }
+
+    private func draggedURLs(from info: NSDraggingInfo) -> [URL] {
+        let urls = info.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [
+            .urlReadingFileURLsOnly: true
+        ]) as? [URL]
+        return urls ?? []
+    }
+
+    private func optionCopy(_ info: NSDraggingInfo) -> Bool {
+        NSEvent.modifierFlags.contains(.option)
     }
 }

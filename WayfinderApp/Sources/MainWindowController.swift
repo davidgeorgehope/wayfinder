@@ -13,7 +13,7 @@ enum MainWindowMetrics {
     static let contentMinimum: CGFloat = 520
 }
 
-final class MainWindowController: NSWindowController, NSWindowDelegate {
+final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDelegate {
     var onClose: (() -> Void)?
 
     private let fileAccess: FileAccess
@@ -27,6 +27,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     private let sunburst = SunburstViewController()
     private lazy var browser = BrowserContainerViewController(fileList: fileList, sunburst: sunburst)
     private let diskScanner = DiskUsageScanner()
+    private let fileOperations = FileOperations()
+    private let quickLook = QuickLookController()
+    private var pendingReload = false
+    private var pendingRenameURL: URL?
     private var viewMode: BrowserViewMode = .list
     private var diskTransition: SunburstTransition = .instant
     private var forceDiskScan = false
@@ -158,7 +162,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         if item.sortsAsFolder {
             openFolder(item.url)
         } else {
-            NSWorkspace.shared.open(item.url)
+            openItem(item)
         }
     }
 
@@ -242,8 +246,37 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         case #selector(toggleDiskSpace(_:)):
             menuItem.state = viewMode == .disk ? .on : .off
             return true
+        case #selector(newFolder(_:)):
+            return canMutateCurrentFolder
+        case #selector(openSelected(_:)), #selector(quickLookSelection(_:)), #selector(copyPath(_:)), #selector(revealInFinder(_:)):
+            return hasFileSelection || viewMode == .disk
+        case #selector(duplicateSelection(_:)), #selector(trashSelection(_:)), #selector(renameSelection(_:)):
+            return viewMode == .list && hasFileSelection && canMutateCurrentFolder
         default:
             return true
+        }
+    }
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        guard menu.title == "Open With" else { return }
+        menu.removeAllItems()
+        guard let item = fileList.primarySelectedItem, !item.sortsAsFolder else {
+            let empty = menu.addItem(withTitle: "No Applications", action: nil, keyEquivalent: "")
+            empty.isEnabled = false
+            return
+        }
+        let apps = FileOpening.applications(toOpen: item.url)
+        if apps.isEmpty {
+            let empty = menu.addItem(withTitle: "No Applications", action: nil, keyEquivalent: "")
+            empty.isEnabled = false
+            return
+        }
+        for appURL in apps {
+            let title = FileManager.default.displayName(atPath: appURL.path)
+            let entry = menu.addItem(withTitle: title, action: #selector(openWithApp(_:)), keyEquivalent: "")
+            entry.representedObject = appURL
+            entry.image = NSWorkspace.shared.icon(forFile: appURL.path)
+            entry.image?.size = NSSize(width: 16, height: 16)
         }
     }
 
@@ -378,6 +411,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         accessory.fullScreenMinHeight = 36
         window.addTitlebarAccessoryViewController(accessory)
         toolbarController.install(on: window)
+        if let openWith = NSApp.mainMenu?.item(withTitle: "File")?.submenu?.item(withTag: WayfinderMenuTag.openWith)?.submenu {
+            openWith.delegate = self
+        }
 
         if let wayfinderWindow = window as? WayfinderWindow {
             wayfinderWindow.onSideBack = { [weak self] in self?.goBack(nil) }
@@ -401,8 +437,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         sunburst.onReveal = { [weak self] url, selectItem in
             self?.reveal(url, selectItem: selectItem)
         }
-        sunburst.onQuickLook = { [weak self] url in self?.quickLook(url) }
-        sunburst.onTrash = { [weak self] url in self?.moveToTrash(url) }
+        sunburst.onQuickLook = { [weak self] url in self?.quickLookURL(url) }
+        sunburst.onTrash = { [weak self] url in self?.moveToTrash([url]) }
         sunburst.onCancel = { [weak self] in self?.cancelDiskScan() }
         sunburst.onRescan = { [weak self] in self?.reload(nil) }
         sunburst.homeURL = homeURL
@@ -411,13 +447,38 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         sidebar.onSelect = { [weak self] url in
             self?.openFolder(url)
         }
+        sidebar.onDrop = { [weak self] urls, destination, copy in
+            self?.transfer(urls, into: destination, copy: copy)
+        }
+        fileList.attachQuickLook(quickLook)
         fileList.onOpen = { [weak self] item in
-            guard let self else { return }
-            if item.sortsAsFolder {
-                self.openFolder(item.url)
-            } else {
-                NSWorkspace.shared.open(item.url)
-            }
+            self?.openItem(item)
+        }
+        fileList.onQuickLook = { [weak self] in
+            self?.quickLookSelection(nil)
+        }
+        fileList.onTrash = { [weak self] in
+            self?.trashSelection(nil)
+        }
+        fileList.onRenameCommit = { [weak self] item, name in
+            self?.commitRename(item, to: name)
+        }
+        fileList.onRenameEnded = { [weak self] in
+            guard let self, self.pendingReload else { return }
+            self.pendingReload = false
+            self.reloadCurrent()
+        }
+        fileList.onContextMenu = { [weak self] item in
+            self?.contextMenu(for: item)
+        }
+        fileList.onDrop = { [weak self] urls, destination, copy in
+            self?.transfer(urls, into: destination, copy: copy)
+        }
+        fileList.onSpringOpen = { [weak self] item in
+            self?.openFolder(item.url)
+        }
+        fileList.onSelectionChange = { [weak self] items in
+            self?.quickLook.updateIfVisible(items.map(\.url))
         }
         fileList.onSortChange = { [weak self] key, ascending in
             guard let self else { return }
@@ -434,6 +495,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
 
         breadcrumb.onSelect = { [weak self] url in
             self?.openFolder(url)
+        }
+        breadcrumb.onDrop = { [weak self] urls, destination, copy in
+            self?.transfer(urls, into: destination, copy: copy)
         }
         breadcrumb.onSubmit = { [weak self] text in
             self?.submitPath(text)
@@ -523,10 +587,16 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
             reload(nil)
             return nil
         }
-        if raw == " ", flags.isEmpty, viewMode == .disk {
-            if let url = sunburst.quickLookTarget() {
-                quickLook(url)
+        if raw == " ", flags.isEmpty {
+            if viewMode == .disk, let url = sunburst.quickLookTarget() {
+                presentQuickLook([url], from: sunburst.canvasView)
+            } else if viewMode == .list {
+                quickLookSelection(nil)
             }
+            return nil
+        }
+        if event.keyCode == 120, flags.isEmpty, viewMode == .list {
+            renameSelection(nil)
             return nil
         }
         return event
@@ -545,6 +615,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     }
 
     private func reloadCurrent() {
+        if fileList.isRenaming {
+            pendingReload = true
+            return
+        }
         capturePresentation()
         loadCurrent(restore: history.current)
     }
@@ -572,6 +646,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         }
 
         window?.representedURL = url
+        fileList.currentFolderURL = url
         fileList.beginLoading()
         watchCurrentIfGranted()
         if viewMode == .disk {
@@ -595,7 +670,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
                 case .success(let items):
                     self.allItems = items
                     self.applySort(restore: restore)
-                    self.fileList.focusList()
+                    if let rename = self.pendingRenameURL {
+                        self.pendingRenameURL = nil
+                        self.fileList.beginRename(rename)
+                    } else {
+                        self.fileList.focusList()
+                    }
                 case .failure(let error):
                     self.watcher.stop()
                     self.present(error, for: url)
@@ -698,7 +778,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
                 currentURL: history.current.url,
                 resolver: pathResolver
             )
-            NSWorkspace.shared.open(url)
+            _ = FileOpening.open(url)
             fileList.focusList()
             return
         }
@@ -871,72 +951,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         loadCurrent(restore: history.current)
     }
 
-    private func quickLook(_ url: URL) {
+    private func quickLookURL(_ url: URL) {
         sunburst.prepareQuickLook(url)
-        window?.makeFirstResponder(sunburst.canvasView)
-        guard let panel = QLPreviewPanel.shared() else { return }
-        if panel.isVisible {
-            panel.reloadData()
-        } else {
-            panel.makeKeyAndOrderFront(nil)
-        }
-    }
-
-    private func moveToTrash(_ url: URL) {
-        let original = url
-        let removingCurrent = original.representsSameLocation(as: history.current.url)
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            var resulting: NSURL?
-            do {
-                try FileManager.default.trashItem(at: original, resultingItemURL: &resulting)
-            } catch {
-                DispatchQueue.main.async {
-                    self?.sunburst.showStatus(error.localizedDescription)
-                }
-                return
-            }
-            let trashed = resulting as URL?
-            DispatchQueue.main.async {
-                guard let self else { return }
-                self.window?.undoManager?.registerUndo(withTarget: self) { target in
-                    target.restoreTrashedItem(trashed, to: original)
-                }
-                self.window?.undoManager?.setActionName("Move to Trash")
-                self.diskScanner.invalidate(original.deletingLastPathComponent())
-                if removingCurrent {
-                    self.forceDiskScan = true
-                    self.diskTransition = .ascend
-                    self.goUp(nil)
-                } else if self.viewMode == .disk {
-                    self.forceDiskScan = true
-                    self.diskTransition = .rescan
-                    self.loadCurrent(restore: self.history.current)
-                }
-            }
-        }
-    }
-
-    private func restoreTrashedItem(_ trashed: URL?, to original: URL) {
-        guard let trashed else { return }
-        do {
-            try FileManager.default.createDirectory(
-                at: original.deletingLastPathComponent(),
-                withIntermediateDirectories: true
-            )
-            try FileManager.default.moveItem(at: trashed, to: original)
-        } catch {
-            sunburst.showStatus("Couldn't put the item back.")
-            return
-        }
-        window?.undoManager?.registerUndo(withTarget: self) { target in
-            target.moveToTrash(original)
-        }
-        window?.undoManager?.setActionName("Move to Trash")
-        diskScanner.invalidate(original.deletingLastPathComponent())
-        guard viewMode == .disk else { return }
-        forceDiskScan = true
-        diskTransition = .rescan
-        loadCurrent(restore: history.current)
+        presentQuickLook([url], from: sunburst.canvasView)
     }
 
     private func grantTitle(for url: URL) -> String {
@@ -963,5 +980,352 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         guard fileAccess.accessStatus(for: history.current.url) == .granted else { return }
         capturePresentation()
         applySort(restore: history.current)
+    }
+
+    private var canMutateCurrentFolder: Bool {
+        viewMode == .list && fileList.isBrowsing && fileAccess.accessStatus(for: history.current.url) == .granted
+    }
+
+    private var hasFileSelection: Bool {
+        !fileList.selectedItems.isEmpty
+    }
+
+    private func openItem(_ item: DirectoryItem) {
+        if item.sortsAsFolder {
+            openFolder(item.url)
+            return
+        }
+        if !FileOpening.open(item.url) {
+            FileOperationAlert.message(
+                "Couldn’t open “\(item.name)”",
+                informative: "Wayfinder can open files inside folders you have granted. If this file is outside those folders, grant access first."
+            )
+        }
+    }
+
+    private func presentQuickLook(_ urls: [URL], from responder: NSResponder?) {
+        quickLook.show(urls, from: responder)
+    }
+
+    @objc func newFolder(_ sender: Any?) {
+        guard canMutateCurrentFolder else { return }
+        do {
+            let created = try fileOperations.createUntitledFolder(in: history.current.url)
+            registerCreatedUndo([created], name: "New Folder")
+            pendingRenameURL = created
+            reloadAfterMutation(select: [created])
+        } catch {
+            presentOperationError(error)
+        }
+    }
+
+    @objc func renameSelection(_ sender: Any?) {
+        guard viewMode == .list, fileList.primarySelectedItem != nil else { return }
+        fileList.beginRenameSelected()
+    }
+
+    @objc func duplicateSelection(_ sender: Any?) {
+        let items = mutationTargets()
+        guard !items.isEmpty else { return }
+        do {
+            let created = try fileOperations.duplicate(items)
+            registerDuplicateUndo(originals: items, copies: created)
+            reloadAfterMutation(select: created)
+        } catch {
+            presentOperationError(error)
+        }
+    }
+
+    @objc func trashSelection(_ sender: Any?) {
+        moveToTrash(mutationTargets())
+    }
+
+    @objc func quickLookSelection(_ sender: Any?) {
+        if viewMode == .disk, let url = sunburst.quickLookTarget() {
+            presentQuickLook([url], from: sunburst.canvasView)
+            return
+        }
+        let urls = fileList.selectedItems.map(\.url)
+        guard !urls.isEmpty else { return }
+        fileList.focusList()
+        presentQuickLook(urls, from: window?.firstResponder)
+    }
+
+    @objc func copyPath(_ sender: Any?) {
+        let urls = selectionURLs()
+        guard !urls.isEmpty else { return }
+        FileOpening.copyPaths(urls)
+    }
+
+    @objc func revealInFinder(_ sender: Any?) {
+        let urls = selectionURLs()
+        guard !urls.isEmpty else { return }
+        FileOpening.revealInFinder(urls)
+    }
+
+    @objc func openWithApp(_ sender: NSMenuItem) {
+        guard let appURL = sender.representedObject as? URL, let item = fileList.primarySelectedItem else { return }
+        _ = FileOpening.open(item.url, withApplicationAt: appURL)
+    }
+
+    @objc func undo(_ sender: Any?) {
+        window?.undoManager?.undo()
+    }
+
+    @objc func redo(_ sender: Any?) {
+        window?.undoManager?.redo()
+    }
+
+    private func commitRename(_ item: DirectoryItem, to name: String) -> String? {
+        do {
+            let renamed = try fileOperations.rename(item.url, to: name)
+            window?.undoManager?.registerUndo(withTarget: self) { target in
+                _ = target.commitRename(
+                    DirectoryItem(url: renamed, name: name, isDirectory: item.isDirectory, kind: item.kind),
+                    to: item.name
+                )
+                target.reloadAfterMutation(select: [item.url])
+            }
+            window?.undoManager?.setActionName("Rename")
+            reloadAfterMutation(select: [renamed])
+            return nil
+        } catch {
+            return (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+        }
+    }
+
+    private func moveToTrash(_ urls: [URL]) {
+        guard !urls.isEmpty else { return }
+        if let blocked = urls.first(where: { fileAccess.accessStatus(for: $0.deletingLastPathComponent()) != .granted && fileAccess.accessStatus(for: $0) != .granted }) {
+            FileOperationAlert.message("Can’t move “\(blocked.lastPathComponent)” to the Trash", informative: "Wayfinder needs permission to change this folder.")
+            return
+        }
+        let removingCurrent = urls.contains { $0.representsSameLocation(as: history.current.url) }
+        do {
+            let records = try fileOperations.trash(urls)
+            window?.undoManager?.registerUndo(withTarget: self) { target in
+                target.restoreTrash(records)
+            }
+            window?.undoManager?.setActionName("Move to Trash")
+            for url in urls {
+                diskScanner.invalidate(url.deletingLastPathComponent())
+            }
+            if removingCurrent {
+                forceDiskScan = true
+                diskTransition = .ascend
+                goUp(nil)
+            } else {
+                reloadAfterMutation(select: [])
+            }
+        } catch {
+            presentOperationError(error)
+        }
+    }
+
+    private func restoreTrash(_ records: [TrashRecord]) {
+        do {
+            try fileOperations.restore(records)
+            window?.undoManager?.registerUndo(withTarget: self) { target in
+                target.moveToTrash(records.map(\.originalURL))
+            }
+            window?.undoManager?.setActionName("Move to Trash")
+            reloadAfterMutation(select: records.map(\.originalURL))
+        } catch {
+            presentOperationError(error)
+        }
+    }
+
+    private func transfer(_ urls: [URL], into destination: URL, copy: Bool) {
+        let accessed = FileOpening.startAccessing(urls)
+        defer { FileOpening.stopAccessing(accessed) }
+        if fileAccess.accessStatus(for: destination) != .granted {
+            FileOperationAlert.message(
+                "Can’t drop items here",
+                informative: "Grant access to “\(destination.lastPathComponent)” before moving files into it."
+            )
+            return
+        }
+        var applyAll: ConflictResolution?
+        do {
+            let outcome = try fileOperations.transfer(urls, into: destination, mode: copy ? .copy : .move) { conflict in
+                if let applyAll { return applyAll }
+                let remaining = urls.count > 1
+                let answer = FileOperationAlert.conflict(name: conflict.existingName, applyToAllEnabled: remaining)
+                let resolution: ConflictResolution
+                switch answer.0 {
+                case .keepBoth: resolution = .keepBoth
+                case .replace: resolution = .replace
+                case .stop: resolution = .stop
+                }
+                if answer.1 { applyAll = resolution }
+                return resolution
+            }
+            if !outcome.completed.isEmpty {
+                window?.undoManager?.registerUndo(withTarget: self) { target in
+                    target.undoTransfer(outcome.completed)
+                }
+                window?.undoManager?.setActionName(copy ? "Copy" : "Move")
+            }
+            reloadAfterMutation(select: outcome.completed.map(\.destination))
+        } catch {
+            presentOperationError(error)
+        }
+    }
+
+    private func undoTransfer(_ results: [TransferItemResult]) {
+        do {
+            try fileOperations.undoTransfer(results)
+            window?.undoManager?.registerUndo(withTarget: self) { target in
+                target.redoTransfer(results)
+            }
+            window?.undoManager?.setActionName(results.first?.mode == .copy ? "Copy" : "Move")
+            reloadAfterMutation(select: results.map(\.source))
+        } catch {
+            presentOperationError(error)
+        }
+    }
+
+    private func redoTransfer(_ results: [TransferItemResult]) {
+        // Recreate the same destinations by transferring again with Keep Both disabled;
+        // destinations were unique when the first transfer finished.
+        for result in results {
+            do {
+                _ = try fileOperations.transfer([result.source], into: result.destination.deletingLastPathComponent(), mode: result.mode) { _ in .stop }
+            } catch {
+                presentOperationError(error)
+                return
+            }
+        }
+        window?.undoManager?.registerUndo(withTarget: self) { target in
+            target.undoTransfer(results)
+        }
+        reloadAfterMutation(select: results.map(\.destination))
+    }
+
+    private func registerCreatedUndo(_ urls: [URL], name: String) {
+        window?.undoManager?.registerUndo(withTarget: self) { target in
+            target.undoCreated(urls, name: name)
+        }
+        window?.undoManager?.setActionName(name)
+    }
+
+    private func registerDuplicateUndo(originals: [URL], copies: [URL]) {
+        window?.undoManager?.registerUndo(withTarget: self) { target in
+            target.undoDuplicate(originals: originals, copies: copies)
+        }
+        window?.undoManager?.setActionName("Duplicate")
+    }
+
+    private func undoCreated(_ urls: [URL], name: String) {
+        do {
+            try fileOperations.removeCreated(urls)
+            window?.undoManager?.registerUndo(withTarget: self) { target in
+                target.redoCreated(urls, name: name)
+            }
+            window?.undoManager?.setActionName(name)
+            reloadAfterMutation(select: [])
+        } catch {
+            presentOperationError(error)
+        }
+    }
+
+    private func undoDuplicate(originals: [URL], copies: [URL]) {
+        do {
+            try fileOperations.removeCreated(copies)
+            window?.undoManager?.registerUndo(withTarget: self) { target in
+                target.redoDuplicate(originals: originals)
+            }
+            window?.undoManager?.setActionName("Duplicate")
+            reloadAfterMutation(select: originals)
+        } catch {
+            presentOperationError(error)
+        }
+    }
+
+    private func redoCreated(_ urls: [URL], name: String) {
+        guard name == "New Folder", let url = urls.first else { return }
+        do {
+            try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
+            registerCreatedUndo(urls, name: name)
+            reloadAfterMutation(select: urls)
+        } catch {
+            presentOperationError(error)
+        }
+    }
+
+    private func redoDuplicate(originals: [URL]) {
+        do {
+            let created = try fileOperations.duplicate(originals)
+            registerDuplicateUndo(originals: originals, copies: created)
+            reloadAfterMutation(select: created)
+        } catch {
+            presentOperationError(error)
+        }
+    }
+
+    private func contextMenu(for item: DirectoryItem?) -> NSMenu {
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        if let item {
+            addMenuItem(menu, "Open", #selector(openSelected(_:)), enabled: true)
+            if !item.sortsAsFolder {
+                let openWith = NSMenuItem(title: "Open With", action: nil, keyEquivalent: "")
+                let submenu = NSMenu(title: "Open With")
+                submenu.delegate = self
+                openWith.submenu = submenu
+                menu.addItem(openWith)
+            }
+            addMenuItem(menu, "Quick Look", #selector(quickLookSelection(_:)), enabled: true)
+            menu.addItem(.separator())
+            addMenuItem(menu, "Rename", #selector(renameSelection(_:)), enabled: fileList.selectedItems.count == 1)
+            addMenuItem(menu, "Duplicate", #selector(duplicateSelection(_:)), enabled: canMutateCurrentFolder)
+            addMenuItem(menu, "Move to Trash", #selector(trashSelection(_:)), enabled: canMutateCurrentFolder)
+            menu.addItem(.separator())
+            addMenuItem(menu, "New Folder", #selector(newFolder(_:)), enabled: canMutateCurrentFolder)
+            addMenuItem(menu, "Copy Path", #selector(copyPath(_:)), enabled: true)
+            addMenuItem(menu, "Reveal in Finder", #selector(revealInFinder(_:)), enabled: true)
+        } else {
+            addMenuItem(menu, "New Folder", #selector(newFolder(_:)), enabled: canMutateCurrentFolder)
+        }
+        return menu
+    }
+
+    private func addMenuItem(_ menu: NSMenu, _ title: String, _ action: Selector, enabled: Bool) {
+        let item = menu.addItem(withTitle: title, action: action, keyEquivalent: "")
+        item.target = self
+        item.isEnabled = enabled
+    }
+
+    private func mutationTargets() -> [URL] {
+        if viewMode == .disk, let url = sunburst.quickLookTarget() {
+            return [url]
+        }
+        return fileList.selectedItems.map(\.url)
+    }
+
+    private func selectionURLs() -> [URL] {
+        if viewMode == .disk, let url = sunburst.quickLookTarget() {
+            return [url]
+        }
+        let selected = fileList.selectedItems.map(\.url)
+        return selected.isEmpty ? [history.current.url] : selected
+    }
+
+    private func reloadAfterMutation(select: [URL]) {
+        capturePresentation()
+        history.updatePresentation(selectedItemURLs: select, scrollOffset: fileList.presentation().scroll)
+        if viewMode == .disk {
+            forceDiskScan = true
+            diskTransition = .rescan
+        }
+        loadCurrent(restore: history.current)
+    }
+
+    private func presentOperationError(_ error: Error) {
+        let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+        FileOperationAlert.message("Couldn’t complete the file operation", informative: message)
+        if viewMode == .disk {
+            sunburst.showStatus(message)
+        }
     }
 }

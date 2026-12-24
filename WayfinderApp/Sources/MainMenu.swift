@@ -6,6 +6,7 @@ enum WayfinderMenuTag {
     static let sortDate = 2
     static let sortSize = 3
     static let sortKind = 4
+    static let openWith = 10
 
     static func sortKey(for tag: Int) -> SortKey? {
         switch tag {
@@ -63,6 +64,22 @@ enum MainMenu {
     private static func fileMenu() -> NSMenu {
         let menu = NSMenu(title: "File")
         menu.addItem(withTitle: "New Window", action: #selector(AppDelegate.newWindow(_:)), keyEquivalent: "n")
+        let folder = menu.addItem(withTitle: "New Folder", action: #selector(MainWindowController.newFolder(_:)), keyEquivalent: "n")
+        folder.keyEquivalentModifierMask = [.command, .shift]
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Open", action: #selector(MainWindowController.openSelected(_:)), keyEquivalent: "o")
+        let openWith = NSMenuItem(title: "Open With", action: nil, keyEquivalent: "")
+        openWith.submenu = NSMenu(title: "Open With")
+        openWith.tag = WayfinderMenuTag.openWith
+        menu.addItem(openWith)
+        menu.addItem(withTitle: "Quick Look", action: #selector(MainWindowController.quickLookSelection(_:)), keyEquivalent: "y")
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Move to Trash", action: #selector(MainWindowController.trashSelection(_:)), keyEquivalent: "\u{8}")
+        menu.addItem(.separator())
+        let copyPath = menu.addItem(withTitle: "Copy Path", action: #selector(MainWindowController.copyPath(_:)), keyEquivalent: "c")
+        copyPath.keyEquivalentModifierMask = [.command, .option]
+        menu.addItem(withTitle: "Reveal in Finder", action: #selector(MainWindowController.revealInFinder(_:)), keyEquivalent: "")
+        menu.addItem(.separator())
         menu.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         return menu
     }
@@ -77,6 +94,9 @@ enum MainMenu {
         menu.addItem(withTitle: "Copy", action: #selector(StandardEditActions.copy(_:)), keyEquivalent: "c")
         menu.addItem(withTitle: "Paste", action: #selector(StandardEditActions.paste(_:)), keyEquivalent: "v")
         menu.addItem(withTitle: "Select All", action: #selector(StandardEditActions.selectAll(_:)), keyEquivalent: "a")
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Duplicate", action: #selector(MainWindowController.duplicateSelection(_:)), keyEquivalent: "d")
+        menu.addItem(withTitle: "Rename", action: #selector(MainWindowController.renameSelection(_:)), keyEquivalent: "")
         return menu
     }
 

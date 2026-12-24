@@ -10,6 +10,7 @@ struct SidebarPlace {
 
 final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NSOutlineViewDelegate {
     var onSelect: ((URL) -> Void)?
+    var onDrop: (([URL], URL, Bool) -> Void)?
 
     private let outline = NSOutlineView()
     private var sections: [SidebarSection] = []
@@ -26,6 +27,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         outline.style = .sourceList
         outline.rowSizeStyle = .default
         outline.floatsGroupRows = false
+        outline.registerForDraggedTypes([.fileURL])
         let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("sidebar.column"))
         column.resizingMask = .autoresizingMask
         outline.addTableColumn(column)
@@ -132,6 +134,31 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         let index = outline.selectedRow
         guard index >= 0, let row = outline.item(atRow: index) as? SidebarRow else { return }
         onSelect?(row.url)
+    }
+
+    func outlineView(
+        _ outlineView: NSOutlineView,
+        validateDrop info: NSDraggingInfo,
+        proposedItem item: Any?,
+        proposedChildIndex index: Int
+    ) -> NSDragOperation {
+        guard item is SidebarRow else { return [] }
+        return NSEvent.modifierFlags.contains(.option) ? .copy : .move
+    }
+
+    func outlineView(
+        _ outlineView: NSOutlineView,
+        acceptDrop info: NSDraggingInfo,
+        item: Any?,
+        childIndex index: Int
+    ) -> Bool {
+        guard let row = item as? SidebarRow else { return false }
+        let urls = info.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [
+            .urlReadingFileURLsOnly: true
+        ]) as? [URL] ?? []
+        guard !urls.isEmpty else { return false }
+        onDrop?(urls, row.url, NSEvent.modifierFlags.contains(.option))
+        return true
     }
 
     private func makeRowCell() -> NSTableCellView {
