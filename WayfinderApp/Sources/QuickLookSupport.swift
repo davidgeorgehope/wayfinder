@@ -16,10 +16,14 @@ final class QuickLookController: NSObject, QLPreviewPanelDataSource, QLPreviewPa
         QLPreviewPanel.sharedPreviewPanelExists() && (QLPreviewPanel.shared()?.isVisible ?? false)
     }
 
-    func show(_ urls: [URL], from responder: NSResponder?) {
+    /// `NSResponder` has no `window` on the Xcode 27 SDK. The caller passes the
+    /// window so this compiles on both that SDK and the macos-15 CI image.
+    func show(_ urls: [URL], focusing responder: NSResponder?, in window: NSWindow?) {
         self.urls = urls
         guard !urls.isEmpty, let panel = QLPreviewPanel.shared() else { return }
-        responder?.window?.makeFirstResponder(responder)
+        if let responder {
+            window?.makeFirstResponder(responder)
+        }
         if panel.isVisible {
             panel.reloadData()
         } else {

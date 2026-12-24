@@ -1004,7 +1004,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
     }
 
     private func presentQuickLook(_ urls: [URL], from responder: NSResponder?) {
-        quickLook.show(urls, from: responder)
+        quickLook.show(urls, focusing: responder, in: window)
     }
 
     @objc func newFolder(_ sender: Any?) {
