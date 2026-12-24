@@ -160,4 +160,83 @@ final class FileOperationsTests: XCTestCase {
         }
         XCTAssertEqual(outcome.completed.map(\.destination.lastPathComponent), ["Notes copy.txt"])
     }
+
+    func testSameVolumeMoveRenamesWithoutLeavingTheSource() throws {
+        let operations = FileOperations(volumeIdentifier: { _ in "same-volume" })
+        let source = root.appendingPathComponent("Notes.txt")
+        let destination = root.appendingPathComponent("Documents")
+        XCTAssertFalse(operations.requiresCopyThenDelete(from: source, to: destination))
+
+        let outcome = try operations.transfer([source], into: destination, mode: .move) { _ in .replace }
+        XCTAssertEqual(outcome.completed.count, 1)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: source.path))
+        XCTAssertEqual(try String(contentsOf: destination.appendingPathComponent("Notes.txt"), encoding: .utf8), "notes")
+    }
+
+    func testCrossVolumeMoveCopiesVerifiesThenDeletesTheSource() throws {
+        let remote = root.appendingPathComponent("RemoteVolume", isDirectory: true)
+        try FileManager.default.createDirectory(at: remote, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: remote.appendingPathComponent("Nested"), withIntermediateDirectories: true)
+        try Data("nested".utf8).write(to: root.appendingPathComponent("Documents/Projects.txt"))
+
+        let operations = FileOperations(volumeIdentifier: volumeID(remote: remote))
+        let file = root.appendingPathComponent("Notes.txt")
+        let folder = root.appendingPathComponent("Documents")
+        XCTAssertTrue(operations.requiresCopyThenDelete(from: file, to: remote))
+        XCTAssertTrue(operations.copiesMatch(file, file))
+
+        let movedFile = try operations.transfer([file], into: remote, mode: .move) { _ in .keepBoth }
+        XCTAssertEqual(movedFile.completed.map(\.destination.lastPathComponent), ["Notes.txt"])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+        XCTAssertEqual(try String(contentsOf: remote.appendingPathComponent("Notes.txt"), encoding: .utf8), "notes")
+
+        let movedFolder = try operations.transfer([folder], into: remote.appendingPathComponent("Nested"), mode: .move) { _ in .keepBoth }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: folder.path))
+        XCTAssertEqual(
+            try String(contentsOf: remote.appendingPathComponent("Nested/Documents/Notes.txt"), encoding: .utf8),
+            "other"
+        )
+        XCTAssertEqual(movedFolder.completed.first?.mode, .move)
+
+        try operations.undoTransfer(movedFile.completed + movedFolder.completed)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: folder.appendingPathComponent("Notes.txt").path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: remote.appendingPathComponent("Notes.txt").path))
+    }
+
+    func testCrossVolumeMoveKeepsTheSourceWhenTheCopyDoesNotVerify() throws {
+        let remote = root.appendingPathComponent("RemoteVolume", isDirectory: true)
+        try FileManager.default.createDirectory(at: remote, withIntermediateDirectories: true)
+        let source = root.appendingPathComponent("Notes.txt")
+        let operations = FileOperations(
+            volumeIdentifier: volumeID(remote: remote),
+            copyVerifier: { _, _ in
+                throw FileOperationError.copyVerificationFailed(source)
+            }
+        )
+
+        XCTAssertThrowsError(
+            try operations.transfer([source], into: remote, mode: .move) { _ in .keepBoth }
+        ) { error in
+            XCTAssertEqual(error as? FileOperationError, .copyVerificationFailed(source))
+        }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: source.path))
+        XCTAssertEqual(try String(contentsOf: source, encoding: .utf8), "notes")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: remote.appendingPathComponent("Notes.txt").path))
+    }
+
+    func testCopiesMatchDetectsAChangedFile() throws {
+        let source = root.appendingPathComponent("Notes.txt")
+        let copy = root.appendingPathComponent("Notes-copy.txt")
+        try FileManager.default.copyItem(at: source, to: copy)
+        XCTAssertTrue(operations.copiesMatch(source, copy))
+        try Data("changed".utf8).write(to: copy)
+        XCTAssertFalse(operations.copiesMatch(source, copy))
+    }
+
+    private func volumeID(remote: URL) -> (URL) -> String? {
+        { url in
+            PathCoverage.covers(root: remote, candidate: url) ? "remote" : "local"
+        }
+    }
 }

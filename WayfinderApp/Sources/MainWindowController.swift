@@ -28,6 +28,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
     private lazy var browser = BrowserContainerViewController(fileList: fileList, sunburst: sunburst)
     private let diskScanner = DiskUsageScanner()
     private let fileOperations = FileOperations()
+    private let clipboard: FileClipboard
     private let quickLook = QuickLookController()
     private var pendingReload = false
     private var pendingRenameURL: URL?
@@ -52,11 +53,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
     private static let frameAutosaveName = "wayfinder.main.v2"
     private static let splitAutosaveName = "wayfinder.split.v2"
 
-    init(fileAccess: FileAccess, homeURL: URL, settings: ViewSettingsStore) {
+    init(fileAccess: FileAccess, homeURL: URL, settings: ViewSettingsStore, clipboard: FileClipboard = FileClipboard()) {
         let canonicalHome = homeURL.canonicalForNavigation
         self.fileAccess = fileAccess
         self.homeURL = canonicalHome
         self.settings = settings
+        self.clipboard = clipboard
         history = NavigationHistory(current: NavigationSnapshot(url: canonicalHome))
         pathResolver = PathResolver(homeDirectory: canonicalHome)
         frameToRestore = Self.runningUITest ? nil : Self.savedFrame()
@@ -252,6 +254,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
             return hasFileSelection || viewMode == .disk
         case #selector(duplicateSelection(_:)), #selector(trashSelection(_:)), #selector(renameSelection(_:)):
             return viewMode == .list && hasFileSelection && canMutateCurrentFolder
+        case #selector(cut(_:)), #selector(copy(_:)):
+            if isEditingText { return true }
+            return viewMode == .list && hasFileSelection
+        case #selector(paste(_:)), #selector(pasteAndMove(_:)):
+            if isEditingText { return true }
+            return canMutateCurrentFolder && canPasteFiles
         default:
             return true
         }
@@ -558,6 +566,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
         if editing {
             return event
         }
+        if event.keyCode == 53, clipboard.hasPendingCut, !quickLook.isVisible {
+            cancelPendingCut()
+            return nil
+        }
         if let key = event.specialKey, flags == .option {
             if key == .leftArrow {
                 goBack(nil)
@@ -709,6 +721,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
                 scrollSelectionIntoView: restore.scrollsSelectionIntoView
             )
         }
+        refreshCutAppearance()
         refreshChrome()
     }
 
@@ -1094,6 +1107,104 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
         window?.undoManager?.redo()
     }
 
+    /// File Cut. Text fields keep the standard responder action because the
+    /// field editor is first responder and never reaches this method.
+    @objc func cut(_ sender: Any?) {
+        if isEditingText {
+            NSApp.sendAction(#selector(NSTextView.cut(_:)), to: nil, from: sender)
+            return
+        }
+        let urls = fileList.selectedItems.map(\.url)
+        guard viewMode == .list, !urls.isEmpty else { return }
+        clipboard.cut(urls)
+        publishClipboardToPasteboard(urls)
+        refreshCutAppearance()
+    }
+
+    @objc func copy(_ sender: Any?) {
+        if isEditingText {
+            NSApp.sendAction(#selector(NSTextView.copy(_:)), to: nil, from: sender)
+            return
+        }
+        let urls = fileList.selectedItems.map(\.url)
+        guard viewMode == .list, !urls.isEmpty else { return }
+        clipboard.copy(urls)
+        publishClipboardToPasteboard(urls)
+        refreshCutAppearance()
+    }
+
+    @objc func paste(_ sender: Any?) {
+        if isEditingText {
+            NSApp.sendAction(#selector(NSTextView.paste(_:)), to: nil, from: sender)
+            return
+        }
+        pasteFiles(forceMove: false)
+    }
+
+    @objc func pasteAndMove(_ sender: Any?) {
+        if isEditingText { return }
+        pasteFiles(forceMove: true)
+    }
+
+    private var isEditingText: Bool {
+        window?.firstResponder is NSTextView
+    }
+
+    private var canPasteFiles: Bool {
+        clipboard.hasItems || !DragPasteboard.fileURLs(from: .general).isEmpty
+    }
+
+    private func cancelPendingCut() {
+        guard clipboard.cancelPendingCut() else { return }
+        refreshCutAppearance()
+    }
+
+    private func refreshCutAppearance() {
+        fileList.setPendingCutURLs(clipboard.pendingCutURLs)
+    }
+
+    private func publishClipboardToPasteboard(_ urls: [URL]) {
+        let board = NSPasteboard.general
+        board.clearContents()
+        board.writeObjects(urls as [NSURL])
+    }
+
+    private func pasteFiles(forceMove: Bool) {
+        guard canMutateCurrentFolder else { return }
+        adoptPasteboardIfNeeded()
+        let urls: [URL]
+        let mode: TransferMode
+        if let clipboardMode = clipboard.transferMode(forceMove: forceMove) {
+            urls = clipboard.urls
+            mode = clipboardMode
+        } else {
+            urls = DragPasteboard.fileURLs(from: .general)
+            mode = forceMove ? .move : .copy
+        }
+        guard !urls.isEmpty else { return }
+        let outcome = transfer(urls, into: history.current.url, copy: mode == .copy)
+        clipboard.notePasteOutcome(
+            completedSources: outcome?.completed.map(\.source) ?? [],
+            stopped: outcome?.stopped ?? true,
+            mode: mode
+        )
+        refreshCutAppearance()
+    }
+
+    /// If another app replaced the pasteboard, treat those files as a copy.
+    private func adoptPasteboardIfNeeded() {
+        let pasted = DragPasteboard.fileURLs(from: .general)
+        guard !pasted.isEmpty else { return }
+        if clipboard.hasItems {
+            let same = clipboard.urls.count == pasted.count && zip(clipboard.urls, pasted).allSatisfy {
+                $0.representsSameLocation(as: $1)
+            }
+            if same { return }
+        }
+        clipboard.copy(pasted)
+        refreshCutAppearance()
+    }
+
     private func commitRename(_ item: DirectoryItem, to name: String) -> String? {
         do {
             let renamed = try fileOperations.rename(item.url, to: name)
@@ -1153,7 +1264,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
         }
     }
 
-    private func transfer(_ urls: [URL], into destination: URL, copy: Bool) {
+    @discardableResult
+    private func transfer(_ urls: [URL], into destination: URL, copy: Bool) -> TransferOutcome? {
         let accessed = FileOpening.startAccessing(urls)
         defer { FileOpening.stopAccessing(accessed) }
         if fileAccess.accessStatus(for: destination) != .granted {
@@ -1161,7 +1273,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
                 "Can’t drop items here",
                 informative: "Grant access to “\(destination.lastPathComponent)” before moving files into it."
             )
-            return
+            return nil
         }
         var applyAll: ConflictResolution?
         do {
@@ -1185,8 +1297,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
                 window?.undoManager?.setActionName(copy ? "Copy" : "Move")
             }
             reloadAfterMutation(select: outcome.completed.map(\.destination))
+            return outcome
         } catch {
             presentOperationError(error)
+            return nil
         }
     }
 
@@ -1293,6 +1407,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
             menu.addItem(openWith)
             addMenuItem(menu, "Quick Look", #selector(quickLookSelection(_:)), enabled: true)
             menu.addItem(.separator())
+            addMenuItem(menu, "Cut", #selector(cut(_:)), enabled: true)
+            addMenuItem(menu, "Copy", #selector(copy(_:)), enabled: true)
+            addMenuItem(menu, "Paste", #selector(paste(_:)), enabled: canMutateCurrentFolder && canPasteFiles)
+            menu.addItem(.separator())
             addMenuItem(menu, "Rename", #selector(renameSelection(_:)), enabled: fileList.selectedItems.count == 1)
             addMenuItem(menu, "Duplicate", #selector(duplicateSelection(_:)), enabled: canMutateCurrentFolder)
             addMenuItem(menu, "Move to Trash", #selector(trashSelection(_:)), enabled: canMutateCurrentFolder)
@@ -1301,6 +1419,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
             addMenuItem(menu, "Copy Path", #selector(copyPath(_:)), enabled: true)
             addMenuItem(menu, "Reveal in Finder", #selector(revealInFinder(_:)), enabled: true)
         } else {
+            addMenuItem(menu, "Paste", #selector(paste(_:)), enabled: canMutateCurrentFolder && canPasteFiles)
             addMenuItem(menu, "New Folder", #selector(newFolder(_:)), enabled: canMutateCurrentFolder)
         }
         return menu

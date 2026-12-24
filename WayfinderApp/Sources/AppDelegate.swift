@@ -20,6 +20,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var settings = ViewSettingsStore(store: UserDefaultsKeyValueStore())
     private var windows: [MainWindowController] = []
     private var settingsWindow: NSWindow?
+    /// Shared so Cut in one window can Paste in another.
+    private let fileClipboard = FileClipboard()
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
@@ -80,6 +82,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Up to the enclosing folder: ⌥↑ or ⌘↑.
         Open the selection: Return or ⌥↓.
         Rename: F2. New Folder: ⌘⇧N. Duplicate: ⌘D. Move to Trash: ⌘⌫.
+        Cut files: ⌘X (items dim until you paste). Copy: ⌘C. Paste: ⌘V moves a cut and copies a copy. ⌘⌥V always moves. Escape cancels a pending cut.
         Home: the Home button, or ⌘⇧H.
         Edit the path: ⌘L or ⌃L. Tab completes folder names. Escape cancels.
         Show hidden files: ⌘⇧.
@@ -127,7 +130,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func openNewWindow(awaitingAccessRestore: Bool) {
         guard let fileAccess else { return }
-        let controller = MainWindowController(fileAccess: fileAccess, homeURL: homeURL, settings: settings)
+        let controller = MainWindowController(
+            fileAccess: fileAccess,
+            homeURL: homeURL,
+            settings: settings,
+            clipboard: fileClipboard
+        )
         controller.onClose = { [weak self, weak controller] in
             self?.windows.removeAll { $0 === controller }
         }

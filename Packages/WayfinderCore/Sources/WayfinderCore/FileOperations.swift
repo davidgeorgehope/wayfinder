@@ -63,6 +63,7 @@ public enum FileOperationError: Error, Equatable, LocalizedError {
     case destinationNotFolder(URL)
     case cannotMoveIntoItself(URL)
     case restoreBlocked(URL)
+    case copyVerificationFailed(URL)
     case failed(String)
 
     public var errorDescription: String? {
@@ -77,6 +78,8 @@ public enum FileOperationError: Error, Equatable, LocalizedError {
             return "“\(url.lastPathComponent)” can’t be moved into itself."
         case .restoreBlocked(let url):
             return "Couldn’t put “\(url.lastPathComponent)” back because that name is already taken."
+        case .copyVerificationFailed(let url):
+            return "The copy of “\(url.lastPathComponent)” did not match the original, so the original was left in place."
         case .failed(let detail):
             return detail
         }
@@ -86,10 +89,64 @@ public enum FileOperationError: Error, Equatable, LocalizedError {
 /// Filesystem mutations used by the list, the sunburst, and unit tests.
 /// Never overwrites a destination unless the caller chose Replace.
 public final class FileOperations {
-    private let fileManager: FileManager
+    public typealias VolumeIdentifier = (URL) -> String?
+    public typealias CopyVerifier = (URL, URL) throws -> Void
 
-    public init(fileManager: FileManager = .default) {
+    private let fileManager: FileManager
+    private let volumeIdentifier: VolumeIdentifier
+    private let copyVerifier: CopyVerifier?
+
+    public init(
+        fileManager: FileManager = .default,
+        volumeIdentifier: @escaping VolumeIdentifier = FileOperations.defaultVolumeIdentifier,
+        copyVerifier: CopyVerifier? = nil
+    ) {
         self.fileManager = fileManager
+        self.volumeIdentifier = volumeIdentifier
+        self.copyVerifier = copyVerifier
+    }
+
+    /// Volume UUID when the filesystem reports one, otherwise the volume URL.
+    /// A destination file that does not exist yet uses the nearest existing parent.
+    public static func defaultVolumeIdentifier(for url: URL) -> String? {
+        let existing = existingAncestor(of: url)
+        let keys: Set<URLResourceKey> = [.volumeUUIDStringKey, .volumeURLKey, .volumeIdentifierKey]
+        guard let values = try? existing.resourceValues(forKeys: keys) else { return nil }
+        if let uuid = values.volumeUUIDString, !uuid.isEmpty {
+            return uuid
+        }
+        if let volume = values.volume {
+            return volume.standardizedFileURL.path
+        }
+        if let identifier = values.volumeIdentifier {
+            return String(describing: identifier)
+        }
+        return nil
+    }
+
+    private static func existingAncestor(of url: URL) -> URL {
+        var current = url
+        let fileManager = FileManager.default
+        while !fileManager.fileExists(atPath: current.path) {
+            let parent = current.deletingLastPathComponent()
+            if parent.path == current.path { break }
+            current = parent
+        }
+        return current
+    }
+
+    /// True when a move must copy, verify, then delete because the volumes differ.
+    public func requiresCopyThenDelete(from source: URL, to destination: URL) -> Bool {
+        let sourceID = volumeIdentifier(source)
+        let destinationID = volumeIdentifier(destination)
+        switch (sourceID, destinationID) {
+        case let (sourceVolume?, destinationVolume?):
+            return sourceVolume != destinationVolume
+        case (nil, nil):
+            return false
+        default:
+            return true
+        }
     }
 
     public func existingNames(in directory: URL) throws -> Set<String> {
@@ -281,8 +338,10 @@ public final class FileOperations {
                 case .copy:
                     try fileManager.copyItem(at: item, to: target)
                 case .move:
-                    try fileManager.moveItem(at: item, to: target)
+                    try moveVerified(from: item, to: target)
                 }
+            } catch let error as FileOperationError {
+                throw error
             } catch {
                 throw FileOperationError.failed(error.localizedDescription)
             }
@@ -321,7 +380,7 @@ public final class FileOperations {
                     if fileManager.fileExists(atPath: result.source.path) {
                         throw FileOperationError.restoreBlocked(result.source)
                     }
-                    try fileManager.moveItem(at: result.destination, to: result.source)
+                    try moveVerified(from: result.destination, to: result.source)
                 }
             }
             if let replaced = result.replaced {
@@ -341,5 +400,132 @@ public final class FileOperations {
         var isDirectory: ObjCBool = false
         _ = fileManager.fileExists(atPath: url.path, isDirectory: &isDirectory)
         return isDirectory.boolValue
+    }
+
+    /// Same-volume moves rename. Cross-volume moves copy, verify the copy, then
+    /// delete the source. A failed verify removes the incomplete copy and keeps
+    /// the original.
+    private func moveVerified(from source: URL, to destination: URL) throws {
+        let destinationVolumeURL = destination.deletingLastPathComponent()
+        if !requiresCopyThenDelete(from: source, to: destinationVolumeURL) {
+            do {
+                try fileManager.moveItem(at: source, to: destination)
+            } catch {
+                throw FileOperationError.failed(error.localizedDescription)
+            }
+            return
+        }
+
+        do {
+            try fileManager.copyItem(at: source, to: destination)
+        } catch {
+            throw FileOperationError.failed(error.localizedDescription)
+        }
+
+        do {
+            try verifyCopy(from: source, to: destination)
+        } catch {
+            try? fileManager.removeItem(at: destination)
+            if let operation = error as? FileOperationError {
+                throw operation
+            }
+            throw FileOperationError.copyVerificationFailed(source)
+        }
+
+        do {
+            try fileManager.removeItem(at: source)
+        } catch {
+            throw FileOperationError.failed(
+                "Copied “\(source.lastPathComponent)”, but couldn’t remove the original: \(error.localizedDescription)"
+            )
+        }
+    }
+
+    private func verifyCopy(from source: URL, to destination: URL) throws {
+        if let copyVerifier {
+            try copyVerifier(source, destination)
+            return
+        }
+        guard copiesMatch(source, destination) else {
+            throw FileOperationError.copyVerificationFailed(source)
+        }
+    }
+
+    /// Confirms the destination is a faithful copy before a cross-volume delete.
+    public func copiesMatch(_ source: URL, _ destination: URL) -> Bool {
+        guard itemExists(source), itemExists(destination) else { return false }
+        let sourceLink = isSymbolicLink(source)
+        let destinationLink = isSymbolicLink(destination)
+        if sourceLink || destinationLink {
+            guard sourceLink, destinationLink else { return false }
+            let sourceTarget = try? fileManager.destinationOfSymbolicLink(atPath: source.path)
+            let destinationTarget = try? fileManager.destinationOfSymbolicLink(atPath: destination.path)
+            return sourceTarget == destinationTarget
+        }
+        let sourceDirectory = isDirectory(source)
+        let destinationDirectory = isDirectory(destination)
+        if sourceDirectory || destinationDirectory {
+            guard sourceDirectory, destinationDirectory else { return false }
+            return directoryContentsMatch(source, destination)
+        }
+        return fileContentsMatch(source, destination)
+    }
+
+    private func directoryContentsMatch(_ source: URL, _ destination: URL) -> Bool {
+        guard let sourceNames = try? existingNames(in: source),
+              let destinationNames = try? existingNames(in: destination) else {
+            return false
+        }
+        let sourceSorted = sourceNames.sorted()
+        let destinationSorted = destinationNames.sorted()
+        guard sourceSorted.count == destinationSorted.count else { return false }
+        for (left, right) in zip(sourceSorted, destinationSorted) {
+            if left.compare(right, options: [.caseInsensitive, .literal]) != .orderedSame {
+                return false
+            }
+            let sourceChild = source.appendingPathComponent(left)
+            let destinationChild = destination.appendingPathComponent(right)
+            if !copiesMatch(sourceChild, destinationChild) {
+                return false
+            }
+        }
+        return true
+    }
+
+    private func fileContentsMatch(_ source: URL, _ destination: URL) -> Bool {
+        guard let sourceSize = fileSize(source), let destinationSize = fileSize(destination), sourceSize == destinationSize else {
+            return false
+        }
+        guard let sourceHandle = try? FileHandle(forReadingFrom: source) else { return false }
+        defer { try? sourceHandle.close() }
+        guard let destinationHandle = try? FileHandle(forReadingFrom: destination) else { return false }
+        defer { try? destinationHandle.close() }
+        while true {
+            let sourceChunk = sourceHandle.readData(ofLength: 64 * 1024)
+            let destinationChunk = destinationHandle.readData(ofLength: 64 * 1024)
+            if sourceChunk != destinationChunk {
+                return false
+            }
+            if sourceChunk.isEmpty {
+                return true
+            }
+        }
+    }
+
+    private func fileSize(_ url: URL) -> UInt64? {
+        guard let attributes = try? fileManager.attributesOfItem(atPath: url.path),
+              let size = attributes[.size] as? NSNumber else {
+            return nil
+        }
+        return size.uint64Value
+    }
+
+    private func isSymbolicLink(_ url: URL) -> Bool {
+        (try? fileManager.destinationOfSymbolicLink(atPath: url.path)) != nil
+    }
+
+    private func itemExists(_ url: URL) -> Bool {
+        if isSymbolicLink(url) { return true }
+        return fileManager.fileExists(atPath: url.path)
     }
 }

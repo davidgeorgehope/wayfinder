@@ -93,6 +93,8 @@ enum MainMenu {
         menu.addItem(withTitle: "Cut", action: #selector(StandardEditActions.cut(_:)), keyEquivalent: "x")
         menu.addItem(withTitle: "Copy", action: #selector(StandardEditActions.copy(_:)), keyEquivalent: "c")
         menu.addItem(withTitle: "Paste", action: #selector(StandardEditActions.paste(_:)), keyEquivalent: "v")
+        let pasteMove = menu.addItem(withTitle: "Paste and Move", action: #selector(MainWindowController.pasteAndMove(_:)), keyEquivalent: "v")
+        pasteMove.keyEquivalentModifierMask = [.command, .option]
         menu.addItem(withTitle: "Select All", action: #selector(StandardEditActions.selectAll(_:)), keyEquivalent: "a")
         menu.addItem(.separator())
         menu.addItem(withTitle: "Duplicate", action: #selector(MainWindowController.duplicateSelection(_:)), keyEquivalent: "d")
