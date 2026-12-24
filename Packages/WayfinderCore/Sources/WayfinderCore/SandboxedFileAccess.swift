@@ -9,29 +9,34 @@ public final class SandboxedFileAccess: FileAccess {
     private let persistence: BookmarkPersistence
     private let coder: BookmarkCoding
     private let alwaysAllowedRoots: [URL]
+    private let listing: ResponsiveDirectoryListing
     private var activeRoots: [URL] = []
     private let lock = NSLock()
 
-    public init(persistence: BookmarkPersistence, coder: BookmarkCoding, alwaysAllowedRoots: [URL] = []) {
+    public init(
+        persistence: BookmarkPersistence,
+        coder: BookmarkCoding,
+        alwaysAllowedRoots: [URL] = [],
+        listing: ResponsiveDirectoryListing = ResponsiveDirectoryListing()
+    ) {
         self.persistence = persistence
         self.coder = coder
         self.alwaysAllowedRoots = alwaysAllowedRoots.map(\.canonicalForNavigation)
+        self.listing = listing
     }
 
-    public func contents(of url: URL, includingHidden: Bool) async throws -> [DirectoryItem] {
+    public func contents(
+        of url: URL,
+        includingHidden: Bool,
+        cancellation: IOCancellation
+    ) async throws -> [DirectoryItem] {
         guard accessStatus(for: url) == .granted else {
             throw FileAccessError.needsGrant(url)
         }
-        let target = url
-        return try await withCheckedThrowingContinuation { continuation in
-            DispatchQueue.global(qos: .userInitiated).async {
-                do {
-                    let items = try DirectoryLoader.load(url: target, includingHidden: includingHidden)
-                    continuation.resume(returning: items)
-                } catch {
-                    continuation.resume(throwing: DirectFileAccess.map(error, url: target))
-                }
-            }
+        do {
+            return try await listing.load(url: url, includingHidden: includingHidden, cancellation: cancellation)
+        } catch {
+            throw DirectFileAccess.map(error, url: url)
         }
     }
 
@@ -44,6 +49,10 @@ public final class SandboxedFileAccess: FileAccess {
         } catch {
             throw DirectFileAccess.map(error, url: url)
         }
+    }
+
+    public func folderExists(at url: URL) async -> Bool {
+        await listing.folderExists(at: url)
     }
 
     public func accessStatus(for url: URL) -> AccessStatus {

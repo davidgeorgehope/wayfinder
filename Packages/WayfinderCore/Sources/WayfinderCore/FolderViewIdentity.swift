@@ -32,6 +32,12 @@ public enum FolderViewIdentity {
         return "\(volume.volumeID)|\(relative)"
     }
 
+    /// Uses a cached volume identity when one is known, otherwise the path.
+    /// Does not stat the volume, so a stalled share cannot freeze the caller.
+    public static func cachedOrPathKey(for url: URL) -> String {
+        key(for: url, volume: VolumeIdentityCache.shared.volume(for: url))
+    }
+
     public static func liveVolume(for url: URL) -> FolderVolumeInfo? {
         let keys: Set<URLResourceKey> = [.volumeUUIDStringKey, .volumeURLKey, .volumeIdentifierKey]
         guard let values = try? url.resourceValues(forKeys: keys),
@@ -68,5 +74,48 @@ public enum FolderViewIdentity {
 
     private static func standardized(_ path: String) -> String {
         URL(fileURLWithPath: path).standardizedFileURL.path
+    }
+}
+
+/// Volume identity remembered after a background listing. Main-thread view
+/// settings read this instead of stating a possibly stalled mount.
+public final class VolumeIdentityCache: @unchecked Sendable {
+    public static let shared = VolumeIdentityCache()
+
+    private let lock = NSLock()
+    private var volumesByRoot: [String: FolderVolumeInfo] = [:]
+
+    public init() {}
+
+    public func remember(_ volume: FolderVolumeInfo, covering url: URL) {
+        lock.lock()
+        volumesByRoot[volume.volumeRootPath] = volume
+        lock.unlock()
+        _ = url
+    }
+
+    public func volume(for url: URL) -> FolderVolumeInfo? {
+        let path = url.canonicalForNavigation.path
+        lock.lock()
+        let volumes = volumesByRoot
+        lock.unlock()
+        var best: FolderVolumeInfo?
+        for volume in volumes.values {
+            let root = volume.volumeRootPath
+            if path == root || path.hasPrefix(root.hasSuffix("/") ? root : root + "/") {
+                if best == nil || root.count > best!.volumeRootPath.count {
+                    best = volume
+                }
+            }
+        }
+        return best
+    }
+
+    public func removeVolumes(under rootPath: String) {
+        lock.lock()
+        volumesByRoot = volumesByRoot.filter { key, _ in
+            key != rootPath && !key.hasPrefix(rootPath.hasSuffix("/") ? rootPath : rootPath + "/")
+        }
+        lock.unlock()
     }
 }

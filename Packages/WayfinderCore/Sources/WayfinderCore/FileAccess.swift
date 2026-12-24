@@ -19,6 +19,8 @@ public enum FileAccessError: Error, Equatable, LocalizedError {
     case needsGrant(URL)
     case unreadable(URL)
     case bookmarkFailed(String)
+    case unresponsive(URL)
+    case cancelled
 
     public var errorDescription: String? {
         switch self {
@@ -28,17 +30,40 @@ public enum FileAccessError: Error, Equatable, LocalizedError {
             return "This folder can't be read."
         case .bookmarkFailed(let detail):
             return "Couldn't save folder access. \(detail)"
+        case .unresponsive:
+            return "This location is not responding."
+        case .cancelled:
+            return "Loading was cancelled."
         }
     }
 }
 
 public protocol FileAccess: AnyObject {
     func contents(of url: URL, includingHidden: Bool) async throws -> [DirectoryItem]
+    func contents(of url: URL, includingHidden: Bool, cancellation: IOCancellation) async throws -> [DirectoryItem]
     func childFolderNames(in url: URL) throws -> [String]
+    func childFolderNames(in url: URL, cancellation: IOCancellation) async throws -> [String]
+    func folderExists(at url: URL) async -> Bool
     func accessStatus(for url: URL) -> AccessStatus
     func grant(_ url: URL) throws
     @discardableResult
     func restorePersistedAccess() -> RestoreReport
+}
+
+extension FileAccess {
+    public func contents(of url: URL, includingHidden: Bool) async throws -> [DirectoryItem] {
+        try await contents(of: url, includingHidden: includingHidden, cancellation: IOCancellation())
+    }
+
+    public func childFolderNames(in url: URL, cancellation: IOCancellation) async throws -> [String] {
+        try await contents(of: url, includingHidden: false, cancellation: cancellation)
+            .filter(\.sortsAsFolder)
+            .map(\.name)
+    }
+
+    public func folderExists(at url: URL) async -> Bool {
+        await ResponsiveDirectoryListing().folderExists(at: url)
+    }
 }
 
 public struct ResolvedBookmark: Equatable, Sendable {
@@ -61,19 +86,23 @@ public protocol BookmarkCoding: AnyObject {
 /// Reads whatever the process can already see. Used by unit tests and the
 /// UI-test fixture. The shipping app uses `SandboxedFileAccess` instead.
 public final class DirectFileAccess: FileAccess {
-    public init() {}
+    private let listing: ResponsiveDirectoryListing
 
-    public func contents(of url: URL, includingHidden: Bool) async throws -> [DirectoryItem] {
-        let target = url
-        return try await withCheckedThrowingContinuation { continuation in
-            DispatchQueue.global(qos: .userInitiated).async {
-                do {
-                    let items = try DirectoryLoader.load(url: target, includingHidden: includingHidden)
-                    continuation.resume(returning: items)
-                } catch {
-                    continuation.resume(throwing: Self.map(error, url: target))
-                }
-            }
+    public init(
+        listing: ResponsiveDirectoryListing = ResponsiveDirectoryListing()
+    ) {
+        self.listing = listing
+    }
+
+    public func contents(
+        of url: URL,
+        includingHidden: Bool,
+        cancellation: IOCancellation
+    ) async throws -> [DirectoryItem] {
+        do {
+            return try await listing.load(url: url, includingHidden: includingHidden, cancellation: cancellation)
+        } catch {
+            throw Self.map(error, url: url)
         }
     }
 
@@ -83,6 +112,10 @@ public final class DirectFileAccess: FileAccess {
         } catch {
             throw Self.map(error, url: url)
         }
+    }
+
+    public func folderExists(at url: URL) async -> Bool {
+        await listing.folderExists(at: url)
     }
 
     public func accessStatus(for url: URL) -> AccessStatus {
@@ -110,6 +143,14 @@ public final class DirectFileAccess: FileAccess {
             return FileAccessError.needsGrant(url)
         }
         if let access = error as? FileAccessError { return access }
+        if let io = error as? FileIOError {
+            switch io {
+            case .cancelled:
+                return FileAccessError.cancelled
+            case .timedOut, .unresponsive:
+                return FileAccessError.unresponsive(url)
+            }
+        }
         return FileAccessError.unreadable(url)
     }
 }

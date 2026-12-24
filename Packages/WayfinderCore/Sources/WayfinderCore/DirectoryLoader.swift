@@ -5,6 +5,15 @@ public enum DirectoryLoader {
     /// Reads one directory level off the caller's thread. Never creates files,
     /// including `.DS_Store`. View settings live in `ViewSettingsStore`.
     public static func load(url: URL, includingHidden: Bool) throws -> [DirectoryItem] {
+        try load(url: url, includingHidden: includingHidden, cancellation: IOCancellation())
+    }
+
+    public static func load(
+        url: URL,
+        includingHidden: Bool,
+        cancellation: IOCancellation
+    ) throws -> [DirectoryItem] {
+        try cancellation.throwIfCancelled()
         let keys: [URLResourceKey] = [
             .isDirectoryKey,
             .isPackageKey,
@@ -22,7 +31,11 @@ public enum DirectoryLoader {
             includingPropertiesForKeys: keys,
             options: options
         )
-        return try urls.map { itemURL in
+        try cancellation.throwIfCancelled()
+        var items: [DirectoryItem] = []
+        items.reserveCapacity(urls.count)
+        for itemURL in urls {
+            try cancellation.throwIfCancelled()
             let values = try itemURL.resourceValues(forKeys: Set(keys))
             let name = itemURL.lastPathComponent
             let isDirectory = values.isDirectory ?? false
@@ -36,7 +49,7 @@ public enum DirectoryLoader {
             } else {
                 size = nil
             }
-            return DirectoryItem(
+            items.append(DirectoryItem(
                 url: itemURL,
                 name: name,
                 isDirectory: isDirectory,
@@ -45,8 +58,9 @@ public enum DirectoryLoader {
                 size: size,
                 modificationDate: values.contentModificationDate,
                 kind: kindDescription(name: name, isDirectory: isDirectory, isPackage: isPackage)
-            )
+            ))
         }
+        return items
     }
 
     public static func childFolderNames(in url: URL) throws -> [String] {

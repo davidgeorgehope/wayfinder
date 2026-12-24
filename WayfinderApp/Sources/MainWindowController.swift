@@ -42,6 +42,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
     private let watcher = DirectoryWatcher()
     private var allItems: [DirectoryItem] = []
     private var loadToken = 0
+    private var loadCancellation = IOCancellation()
+    private var disconnectedLocation: RememberedVolumeLocation?
+    private var sidebarVolumeToken = 0
     private var monitors: [Any] = []
     private var scheduledFrameLock = false
     private var didInstallAutosave = false
@@ -88,14 +91,20 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
         installKeyMonitor()
         NSWorkspace.shared.notificationCenter.addObserver(
             self,
-            selector: #selector(volumesChanged),
+            selector: #selector(volumesChanged(_:)),
             name: NSWorkspace.didMountNotification,
             object: nil
         )
         NSWorkspace.shared.notificationCenter.addObserver(
             self,
-            selector: #selector(volumesChanged),
+            selector: #selector(volumesChanged(_:)),
             name: NSWorkspace.didUnmountNotification,
+            object: nil
+        )
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self,
+            selector: #selector(volumeWillUnmount(_:)),
+            name: NSWorkspace.willUnmountNotification,
             object: nil
         )
         NotificationCenter.default.addObserver(
@@ -293,8 +302,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
     }
 
     func windowWillClose(_ notification: Notification) {
+        loadCancellation.cancel()
         cancelDiskScan()
         watcher.stop()
+        fileList.cancelIconLoads()
         monitors.forEach(NSEvent.removeMonitor)
         monitors.removeAll()
         NSWorkspace.shared.notificationCenter.removeObserver(self)
@@ -455,6 +466,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
         sunburst.onRescan = { [weak self] in self?.reload(nil) }
         sunburst.homeURL = homeURL
         sunburst.onGrant = { [weak self] in self?.requestGrant() }
+        sunburst.onLeaveLocation = { [weak self] in self?.leaveCurrentLocation() }
 
         sidebar.onSelect = { [weak self] url in
             self?.openFolder(url)
@@ -509,6 +521,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
         }
         fileList.onGrant = { [weak self] in self?.requestGrant() }
         fileList.onRetry = { [weak self] in self?.reloadCurrent() }
+        fileList.onCancelLoad = { [weak self] in self?.cancelCurrentLoad() }
+        fileList.onLeaveLocation = { [weak self] in self?.leaveCurrentLocation() }
 
         breadcrumb.onSelect = { [weak self] url in
             self?.openFolder(url)
@@ -530,7 +544,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
         }
         breadcrumb.folderNames = { [weak self] url in
             guard let self else { return [] }
-            return (try? self.fileAccess.childFolderNames(in: url)) ?? []
+            return (try? await self.fileAccess.childFolderNames(in: url, cancellation: IOCancellation())) ?? []
         }
     }
 
@@ -569,6 +583,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
         // Escape is key code 53. NSEvent.SpecialKey has no escape case.
         if breadcrumb.isEditing, event.keyCode == 53 {
             breadcrumb.cancelEditing()
+            return nil
+        }
+        if event.keyCode == 53, !quickLook.isVisible, fileList.isLoading {
+            cancelCurrentLoad()
             return nil
         }
         if editing {
@@ -654,6 +672,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
             return
         }
         capturePresentation()
+        disconnectedLocation = nil
         history.navigate(to: NavigationSnapshot(url: canonical))
         loadCurrent(restore: history.current)
     }
@@ -671,6 +690,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
         let url = history.current.url
         loadToken += 1
         let token = loadToken
+        loadCancellation.cancel()
+        loadCancellation = IOCancellation()
+        let cancellation = loadCancellation
+        fileList.cancelIconLoads()
         let segments = pathResolver.breadcrumbSegments(for: url)
         window?.subtitle = segments.last?.title ?? "Wayfinder"
         breadcrumb.show(segments: segments, currentURL: url, resolver: pathResolver)
@@ -704,7 +727,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
         Task {
             let result: Result<[DirectoryItem], Error>
             do {
-                result = .success(try await access.contents(of: url, includingHidden: true))
+                result = .success(try await access.contents(of: url, includingHidden: true, cancellation: cancellation))
             } catch {
                 result = .failure(error)
             }
@@ -782,10 +805,55 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
         if let accessError = error as? FileAccessError, case .needsGrant = accessError {
             window?.representedURL = nil
             fileList.showGrant(title: grantTitle(for: url), message: grantMessage(for: url))
+            sunburst.showGrant(title: grantTitle(for: url), message: grantMessage(for: url))
+            return
+        }
+        let name = locationName(for: url)
+        if let accessError = error as? FileAccessError {
+            switch accessError {
+            case .unresponsive:
+                showLocationIssue(.unresponsive, url: url, name: name)
+                return
+            case .cancelled:
+                showLocationIssue(.cancelled, url: url, name: name)
+                return
+            default:
+                break
+            }
+        }
+        if VolumePath.isExternal(url) {
+            showLocationIssue(.unresponsive, url: url, name: name)
             return
         }
         let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
         fileList.showFailure(message)
+        sunburst.showFailure(message)
+    }
+
+    private func showLocationIssue(_ kind: LocationStatusKind, url: URL, name: String) {
+        fileList.showLocationIssue(kind, locationName: name)
+        sunburst.showLocationIssue(kind, locationName: name)
+        if kind == .disconnected {
+            disconnectedLocation = RememberedVolumeLocation.capture(folder: url)
+        }
+    }
+
+    private func locationName(for url: URL) -> String {
+        let name = url.lastPathComponent
+        return name.isEmpty ? url.path : name
+    }
+
+    private func cancelCurrentLoad() {
+        loadToken += 1
+        loadCancellation.cancel()
+        cancelDiskScan()
+        fileList.cancelIconLoads()
+        showLocationIssue(.cancelled, url: history.current.url, name: locationName(for: history.current.url))
+    }
+
+    private func leaveCurrentLocation() {
+        disconnectedLocation = nil
+        goHome(nil)
     }
 
     private func watchCurrentIfGranted() {
@@ -841,19 +909,23 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
 
     private func submitPath(_ text: String) {
         let url = pathResolver.resolve(text, relativeTo: history.current.url)
-        var isDirectory: ObjCBool = false
-        let exists = FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory)
-        if exists, !isDirectory.boolValue {
-            breadcrumb.show(
-                segments: pathResolver.breadcrumbSegments(for: history.current.url),
-                currentURL: history.current.url,
-                resolver: pathResolver
-            )
-            _ = FileOpening.open(url)
-            fileList.focusList()
-            return
+        Task { [weak self] in
+            guard let self else { return }
+            let folder = await self.fileAccess.folderExists(at: url)
+            DispatchQueue.main.async {
+                if folder || VolumePath.isExternal(url) {
+                    self.openFolder(url)
+                    return
+                }
+                self.breadcrumb.show(
+                    segments: self.pathResolver.breadcrumbSegments(for: self.history.current.url),
+                    currentURL: self.history.current.url,
+                    resolver: self.pathResolver
+                )
+                _ = FileOpening.open(url)
+                self.fileList.focusList()
+            }
         }
-        openFolder(url)
     }
 
     private func capturePresentation() {
@@ -862,8 +934,33 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
     }
 
     private func refreshSidebar() {
-        sidebar.setPlaces(places, volumes: volumeList())
+        sidebar.setPlaces(places, volumes: [])
         sidebar.select(url: history.current.url)
+        sidebarVolumeToken += 1
+        let token = sidebarVolumeToken
+        Task { [weak self] in
+            let volumes = await Self.loadMountedVolumes()
+            DispatchQueue.main.async {
+                guard let self, token == self.sidebarVolumeToken else { return }
+                self.sidebar.setPlaces(self.places, volumes: volumes)
+                self.sidebar.select(url: self.history.current.url)
+            }
+        }
+    }
+
+    private static func loadMountedVolumes() async -> [(name: String, url: URL)] {
+        do {
+            let listed = try await FileIOExecutor.shared.perform(
+                volumeKey: "volumes",
+                timeout: 3,
+                cancellation: IOCancellation()
+            ) {
+                VolumeCatalog.mountedVolumes()
+            }
+            return listed.map { ($0.name, $0.url) }
+        } catch {
+            return []
+        }
     }
 
     private var places: [SidebarPlace] {
@@ -874,18 +971,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
             SidebarPlace(title: "Downloads", symbol: "arrow.down.circle", url: homeURL.appendingPathComponent("Downloads"), accessibilityIdentifier: "sidebar.Downloads"),
             SidebarPlace(title: "Applications", symbol: "square.grid.2x2", url: URL(fileURLWithPath: "/Applications"), accessibilityIdentifier: "sidebar.Applications")
         ]
-    }
-
-    private func volumeList() -> [(name: String, url: URL)] {
-        let urls = FileManager.default.mountedVolumeURLs(
-            includingResourceValuesForKeys: [.volumeNameKey],
-            options: [.skipHiddenVolumes]
-        ) ?? []
-        return urls.compactMap { url in
-            let name = (try? url.resourceValues(forKeys: [.volumeNameKey]).volumeName) ?? url.lastPathComponent
-            guard !name.isEmpty else { return nil }
-            return (name, url)
-        }
     }
 
     private func refreshChrome() {
@@ -955,6 +1040,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
                 if Task.isCancelled { break }
                 DispatchQueue.main.async {
                     guard let self, token == self.diskScanToken else { return }
+                    if snapshot.timedOut {
+                        self.sunburst.setScanning(false)
+                        self.activeDiskURL = nil
+                        self.showLocationIssue(.unresponsive, url: url, name: self.locationName(for: url))
+                        return
+                    }
                     if snapshot.wasCancelled {
                         self.sunburst.setScanning(false)
                         if self.activeDiskURL?.representsSameLocation(as: url) == true {
@@ -1042,8 +1133,70 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
         return "Wayfinder needs permission to read this folder. Access stays on this Mac."
     }
 
-    @objc private func volumesChanged() {
+    @objc private func volumeWillUnmount(_ notification: Notification) {
+        handleVolumeDisappearance(notification)
+    }
+
+    @objc private func volumesChanged(_ notification: Notification) {
         refreshSidebar()
+        if notification.name == NSWorkspace.didUnmountNotification {
+            handleVolumeDisappearance(notification)
+        } else if notification.name == NSWorkspace.didMountNotification {
+            restoreAfterRemount(notification)
+        }
+    }
+
+    private func mountedURL(from notification: Notification) -> URL? {
+        if let url = notification.userInfo?[NSWorkspace.volumeURLUserInfoKey] as? URL {
+            return url
+        }
+        if let path = notification.userInfo?["NSDevicePath"] as? String {
+            return URL(fileURLWithPath: path)
+        }
+        return nil
+    }
+
+    private func handleVolumeDisappearance(_ notification: Notification) {
+        guard let volumeURL = mountedURL(from: notification) else { return }
+        let current = history.current.url
+        guard VolumePath.isOnVolume(folder: current, volumeRoot: volumeURL)
+                || VolumePath.isolationKey(for: current) == volumeURL.standardizedFileURL.path else {
+            return
+        }
+        loadToken += 1
+        loadCancellation.cancel()
+        cancelDiskScan()
+        watcher.stop()
+        fileList.cancelIconLoads()
+        VolumeIdentityCache.shared.removeVolumes(under: volumeURL.standardizedFileURL.path)
+        showLocationIssue(.disconnected, url: current, name: locationName(for: current))
+    }
+
+    private func restoreAfterRemount(_ notification: Notification) {
+        guard let volumeURL = mountedURL(from: notification) else { return }
+        guard let remembered = disconnectedLocation,
+              VolumeReconnect.matches(remembered: remembered, mountedRoot: volumeURL) else {
+            return
+        }
+        let restored = VolumeReconnect.restoredFolder(remembered: remembered, remountedRoot: volumeURL)
+        Task { [weak self] in
+            guard let self else { return }
+            let exists = await self.fileAccess.folderExists(at: restored)
+            DispatchQueue.main.async {
+                let granted = self.fileAccess.accessStatus(for: restored) == .granted
+                // Sandbox can hide a remounted folder until the bookmark is
+                // started again. A grant screen is the right next step then.
+                guard exists || granted || self.fileAccess.accessStatus(for: restored) == .needsGrant else {
+                    return
+                }
+                self.disconnectedLocation = nil
+                if restored.representsSameLocation(as: self.history.current.url) {
+                    self.reloadCurrent()
+                } else {
+                    self.openFolder(restored)
+                }
+            }
+        }
     }
 
     @objc private func viewSettingsChanged() {

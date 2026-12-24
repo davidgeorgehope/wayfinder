@@ -6,6 +6,8 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
     var onSortChange: ((SortKey, Bool) -> Void)?
     var onGrant: (() -> Void)?
     var onRetry: (() -> Void)?
+    var onCancelLoad: (() -> Void)?
+    var onLeaveLocation: (() -> Void)?
     var onSelectionChange: (([DirectoryItem]) -> Void)?
     var onQuickLook: (() -> Void)?
     var onTrash: (() -> Void)?
@@ -23,10 +25,14 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
     private let tableView = FileListTableView()
     private let scrollView = NSScrollView()
     private let grantView = GrantAccessView()
+    private let locationStatus = LocationStatusView()
     private let failureLabel = NSTextField(wrappingLabelWithString: "")
     private let retryButton = NSButton(title: "Try Again", target: nil, action: nil)
+    private let cancelLoadButton = NSButton(title: "Cancel", target: nil, action: nil)
     private let emptyLabel = NSTextField(labelWithString: "This folder is empty")
     private let spinner = NSProgressIndicator()
+    private var iconCancellation = IOCancellation()
+    private var iconGeneration = 0
     private let statusLabel = NSTextField(labelWithString: "")
     private let dateFormatter: DateFormatter = {
         let formatter = DateFormatter()
@@ -90,6 +96,7 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         case browsing
         case grant
         case failure
+        case locationIssue
     }
     private var state: ContentState = .loading
 
@@ -99,6 +106,8 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         configureTable()
         configureOverlays()
         layoutContents()
+        locationStatus.onRetry = { [weak self] in self?.onRetry?() }
+        locationStatus.onLeave = { [weak self] in self?.onLeaveLocation?() }
     }
 
     func beginLoading() {
@@ -106,12 +115,15 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         renamingURL = nil
         publishRenameSelection("")
         items = []
+        resetIconLoads()
         tableView.reloadData()
         publishListOrder()
         scrollView.isHidden = false
         grantView.isHidden = true
+        locationStatus.isHidden = true
         failureLabel.isHidden = true
         retryButton.isHidden = true
+        cancelLoadButton.isHidden = false
         emptyLabel.isHidden = true
         scheduleSpinner()
         updateStatus()
@@ -136,13 +148,16 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         suppressSort = true
         tableView.sortDescriptors = [NSSortDescriptor(key: sortKey.rawValue, ascending: ascending)]
         suppressSort = false
+        resetIconLoads()
         tableView.reloadData()
         publishCutState()
         publishListOrder()
         scrollView.isHidden = false
         grantView.isHidden = true
+        locationStatus.isHidden = true
         failureLabel.isHidden = true
         retryButton.isHidden = true
+        cancelLoadButton.isHidden = true
         emptyLabel.isHidden = !items.isEmpty
         updateStatus()
         revealFirstRowBelowHeader(force: true)
@@ -156,9 +171,11 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         publishListOrder()
         grantView.configure(title: title, message: message)
         grantView.isHidden = false
+        locationStatus.isHidden = true
         scrollView.isHidden = true
         failureLabel.isHidden = true
         retryButton.isHidden = true
+        cancelLoadButton.isHidden = true
         emptyLabel.isHidden = true
         statusLabel.stringValue = ""
     }
@@ -167,14 +184,39 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         state = .failure
         stopSpinner()
         items = []
+        resetIconLoads()
         publishListOrder()
         failureLabel.stringValue = message
         failureLabel.isHidden = false
         retryButton.isHidden = false
         grantView.isHidden = true
+        locationStatus.isHidden = true
+        scrollView.isHidden = true
+        cancelLoadButton.isHidden = true
+        emptyLabel.isHidden = true
+        statusLabel.stringValue = ""
+    }
+
+    func showLocationIssue(_ kind: LocationStatusKind, locationName: String) {
+        state = .locationIssue
+        stopSpinner()
+        items = []
+        resetIconLoads()
+        tableView.reloadData()
+        publishListOrder()
+        locationStatus.configure(kind: kind, locationName: locationName)
+        locationStatus.isHidden = false
+        grantView.isHidden = true
+        failureLabel.isHidden = true
+        retryButton.isHidden = true
+        cancelLoadButton.isHidden = true
         scrollView.isHidden = true
         emptyLabel.isHidden = true
         statusLabel.stringValue = ""
+    }
+
+    func cancelIconLoads() {
+        resetIconLoads()
     }
 
     func presentation() -> (selected: [URL], scroll: Double) {
@@ -209,6 +251,8 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
     }
 
     var isBrowsing: Bool { state == .browsing }
+
+    var isLoading: Bool { state == .loading }
 
     var isRenaming: Bool { renamingURL != nil }
 
@@ -290,9 +334,12 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
                 cell.textField?.setAccessibilityLabel(item.name)
                 cell.textField?.setAccessibilityValue(item.name)
             }
-            let icon = NSWorkspace.shared.icon(forFile: item.url.path)
-            icon.size = NSSize(width: 20, height: 20)
-            cell.imageView?.image = icon
+            let placeholder = FileIconLoader.shared.cachedIcon(for: item.url)
+                ?? FileIconLoader.shared.placeholder(isDirectory: item.isDirectory)
+            cell.imageView?.image = placeholder
+            if FileIconLoader.shared.cachedIcon(for: item.url) == nil {
+                requestIcon(for: item, generation: iconGeneration)
+            }
             cell.setAccessibilityLabel(item.name)
             cell.setAccessibilityIdentifier(item.name)
             applyCutAppearance(to: cell, item: item)
@@ -575,6 +622,9 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         grantView.isHidden = true
         grantView.onGrant = { [weak self] in self?.onGrant?() }
 
+        locationStatus.translatesAutoresizingMaskIntoConstraints = false
+        locationStatus.isHidden = true
+
         failureLabel.font = .systemFont(ofSize: 13)
         failureLabel.alignment = .center
         failureLabel.textColor = .secondaryLabelColor
@@ -587,6 +637,13 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         retryButton.translatesAutoresizingMaskIntoConstraints = false
         retryButton.isHidden = true
         retryButton.setAccessibilityIdentifier("retry.load")
+
+        cancelLoadButton.bezelStyle = .rounded
+        cancelLoadButton.target = self
+        cancelLoadButton.action = #selector(cancelLoadClicked)
+        cancelLoadButton.translatesAutoresizingMaskIntoConstraints = false
+        cancelLoadButton.isHidden = true
+        cancelLoadButton.setAccessibilityIdentifier("cancel.load")
 
         emptyLabel.font = .systemFont(ofSize: 13)
         emptyLabel.textColor = .secondaryLabelColor
@@ -609,8 +666,10 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         statusBar.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(scrollView)
         view.addSubview(grantView)
+        view.addSubview(locationStatus)
         view.addSubview(failureLabel)
         view.addSubview(retryButton)
+        view.addSubview(cancelLoadButton)
         view.addSubview(emptyLabel)
         view.addSubview(spinner)
         view.addSubview(statusBar)
@@ -635,6 +694,11 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
             grantView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             grantView.bottomAnchor.constraint(equalTo: statusBar.topAnchor),
 
+            locationStatus.topAnchor.constraint(equalTo: view.topAnchor),
+            locationStatus.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            locationStatus.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            locationStatus.bottomAnchor.constraint(equalTo: statusBar.topAnchor),
+
             failureLabel.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             failureLabel.centerYAnchor.constraint(equalTo: view.centerYAnchor, constant: -16),
             failureLabel.widthAnchor.constraint(lessThanOrEqualTo: view.widthAnchor, constant: -48),
@@ -646,6 +710,8 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
 
             spinner.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             spinner.centerYAnchor.constraint(equalTo: view.centerYAnchor),
+            cancelLoadButton.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            cancelLoadButton.topAnchor.constraint(equalTo: spinner.bottomAnchor, constant: 12),
 
             statusBar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             statusBar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
@@ -746,7 +812,7 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         switch state {
         case .loading:
             statusLabel.stringValue = "Loading…"
-        case .grant, .failure:
+        case .grant, .failure, .locationIssue:
             statusLabel.stringValue = ""
         case .browsing:
             let count = items.count
@@ -797,6 +863,34 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
 
     @objc private func retryClicked() {
         onRetry?()
+    }
+
+    @objc private func cancelLoadClicked() {
+        onCancelLoad?()
+    }
+
+    private func resetIconLoads() {
+        iconCancellation.cancel()
+        iconCancellation = IOCancellation()
+        iconGeneration += 1
+    }
+
+    private func requestIcon(for item: DirectoryItem, generation: Int) {
+        let url = item.url
+        let cancellation = iconCancellation
+        Task { [weak self] in
+            guard let image = await FileIconLoader.shared.load(url: url, cancellation: cancellation) else { return }
+            DispatchQueue.main.async {
+                guard let self, generation == self.iconGeneration, self.state == .browsing else { return }
+                guard let row = self.items.firstIndex(where: { $0.url.representsSameLocation(as: url) }) else { return }
+                let column = self.tableView.column(withIdentifier: NSUserInterfaceItemIdentifier("name"))
+                guard column >= 0,
+                      let cell = self.tableView.view(atColumn: column, row: row, makeIfNecessary: false) as? NSTableCellView else {
+                    return
+                }
+                cell.imageView?.image = image
+            }
+        }
     }
 
     func attachQuickLook(_ controller: QuickLookController) {

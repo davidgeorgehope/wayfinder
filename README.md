@@ -23,6 +23,8 @@ Wayfinder is a sandboxed Mac App Store app: Swift and AppKit, macOS 14+. The sta
 
 Back, Forward, Up, and Home stay in the toolbar. The path bar under the toolbar is clickable; ⌘L or ⌃L edits it, with `~` and Tab completion. Folders sort above files. View ▸ Remember This Folder's View keeps a folder's sort; otherwise the default applies everywhere. Those choices live in Wayfinder and follow a volume if it remounts. Nothing here writes `.DS_Store`. Settings ▸ Reset all folder views clears them.
 
+Directory listing, icons, and disk-space scans run off the main thread. A stalled share or a pulled disk shows **This location is not responding** or **This disk was disconnected** in that window, with Retry and Leave This Location. Escape or Cancel stops a slow load. When the same share or disk comes back, Wayfinder reopens the last folder if it is still there.
+
 The first time you open Home, choose **Grant Folder Access…** and allow your home folder. That one grant covers Desktop, Documents, and Downloads.
 
 Return opens the selection. F2 renames in place, with the filename selected and the extension left alone. Settings can set Return to rename instead. Edit ▸ Rename and the context menu also start rename when F2 is awkward. ⌘⇧N creates a folder, ⌘D duplicates, and ⌘⌫ moves the selection to the Trash. ⌘X cuts the selection and dims those items until you paste; ⌘C copies; ⌘V pastes (a cut is moved, a copy is copied); ⌘⌥V always moves. Escape cancels a pending cut. Drag onto a folder, the sidebar, or the breadcrumb to move; hold Option to copy. Name clashes ask Keep Both, Replace, or Stop.

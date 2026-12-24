@@ -41,7 +41,7 @@ final class BreadcrumbBar: NSView, NSTextFieldDelegate {
     var onSubmit: ((String) -> Void)?
     var onCancel: (() -> Void)?
     var onDrop: (([URL], URL, Bool) -> Void)?
-    var folderNames: ((URL) -> [String])?
+    var folderNames: ((URL) async -> [String])?
 
     private var resolver: PathResolver?
     private var currentURL: URL?
@@ -200,7 +200,7 @@ final class BreadcrumbBar: NSView, NSTextFieldDelegate {
             return true
         }
         if commandSelector == #selector(NSResponder.insertTab(_:)) {
-            completeTab()
+            Task { await self.completeTab() }
             return true
         }
         return false
@@ -211,10 +211,10 @@ final class BreadcrumbBar: NSView, NSTextFieldDelegate {
         onSelect?(url)
     }
 
-    private func completeTab() {
+    private func completeTab() async {
         guard let resolver, let currentURL else { return }
         let query = resolver.completionQuery(textField.stringValue, relativeTo: currentURL)
-        let names = folderNames?(query.directory) ?? []
+        let names = await folderNames?(query.directory) ?? []
         let result = resolver.complete(
             partial: query.partial,
             preservedPrefix: query.preservedPrefix,

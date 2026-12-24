@@ -108,7 +108,8 @@ final class DiskUsageScannerTests: XCTestCase {
         let scanner = DiskUsageScanner(options: DiskUsageScanOptions(
             yieldEntryInterval: 1,
             yieldTimeInterval: 0,
-            useBulkEnumeration: true
+            useBulkEnumeration: true,
+            stallTimeout: 0
         ))
         let started = DispatchSemaphore(value: 0)
         let gate = DispatchSemaphore(value: 0)
@@ -191,6 +192,84 @@ final class DiskUsageScannerTests: XCTestCase {
         XCTAssertLessThan(sum, Int64(payload.count) + Int64(payload.count) / 2, "sizes \(first.allocatedSize) + \(second.allocatedSize)")
     }
 
+    func testStallTimeoutMarksTheScanUnresponsive() throws {
+        for index in 0..<12 {
+            try Data([UInt8(index)]).write(to: root.appendingPathComponent("file-\(index).txt"))
+        }
+        let scanner = DiskUsageScanner(options: DiskUsageScanOptions(
+            yieldEntryInterval: 1,
+            yieldTimeInterval: 0,
+            useBulkEnumeration: true,
+            stallTimeout: 0.3
+        ))
+        let started = DispatchSemaphore(value: 0)
+        let gate = DispatchSemaphore(value: 0)
+        scanner.onEntryVisited = { count in
+            if count == 2 {
+                started.signal()
+                gate.wait()
+            }
+        }
+        defer {
+            gate.signal()
+            scanner.cancel()
+        }
+        let finished = expectation(description: "scan times out")
+        var result: DiskUsageSnapshot?
+        Task {
+            var latest: DiskUsageSnapshot?
+            for await snapshot in scanner.scan(root: root) {
+                latest = snapshot
+            }
+            result = latest
+            finished.fulfill()
+        }
+        XCTAssertEqual(started.wait(timeout: .now() + 5), .success)
+        wait(for: [finished], timeout: 2)
+        let snapshot = try XCTUnwrap(result)
+        XCTAssertTrue(snapshot.timedOut)
+        XCTAssertTrue(snapshot.wasCancelled)
+        XCTAssertFalse(snapshot.isComplete)
+    }
+
+    func testSlowScanDoesNotBlockTheCallerThread() throws {
+        for index in 0..<20 {
+            try Data([UInt8(index)]).write(to: root.appendingPathComponent("file-\(index).txt"))
+        }
+        let scanner = DiskUsageScanner(options: DiskUsageScanOptions(
+            yieldEntryInterval: 1,
+            yieldTimeInterval: 0,
+            stallTimeout: 0
+        ))
+        let started = DispatchSemaphore(value: 0)
+        let gate = DispatchSemaphore(value: 0)
+        scanner.onEntryVisited = { count in
+            if count == 1 {
+                started.signal()
+                gate.wait()
+            }
+        }
+        defer {
+            gate.signal()
+            scanner.cancel()
+        }
+        let caller = DispatchQueue(label: "wayfinder.test.scan-caller")
+        let callerFree = expectation(description: "caller stays free")
+        // `scan` cancels when its AsyncStream is released. Keep the stream
+        // alive for the rest of the test, matching a real caller that iterates it.
+        let hold = ScanStreamHold()
+        caller.async {
+            hold.stream = scanner.scan(root: self.root)
+            caller.async {
+                callerFree.fulfill()
+            }
+        }
+        XCTAssertEqual(started.wait(timeout: .now() + 5), .success)
+        wait(for: [callerFree], timeout: 0.5)
+        gate.signal()
+        hold.stream = nil
+    }
+
     func testBulkListingMatchesDirectoryNames() throws {
         try Data("a".utf8).write(to: root.appendingPathComponent("a.txt"))
         try fileManager.createDirectory(at: root.appendingPathComponent("sub"), withIntermediateDirectories: true)
@@ -232,6 +311,10 @@ final class DiskUsageScannerTests: XCTestCase {
             return first
         }
     }
+}
+
+private final class ScanStreamHold: @unchecked Sendable {
+    var stream: AsyncStream<DiskUsageSnapshot>?
 }
 
 @_silgen_name("clonefile")

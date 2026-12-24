@@ -7,15 +7,20 @@ public struct DiskUsageScanOptions: Equatable, Sendable {
     /// Use `getattrlistbulk` for directory walks. A malformed buffer falls back
     /// to URL resource values for the rest of that scan.
     public var useBulkEnumeration: Bool
+    /// Seconds without progress before the scan is treated as unresponsive.
+    /// `nil` uses `IOTimeoutPolicy` for the scan root. `0` disables the watchdog.
+    public var stallTimeout: TimeInterval?
 
     public init(
         yieldEntryInterval: Int = 64,
         yieldTimeInterval: TimeInterval = 0.08,
-        useBulkEnumeration: Bool = true
+        useBulkEnumeration: Bool = true,
+        stallTimeout: TimeInterval? = nil
     ) {
         self.yieldEntryInterval = max(1, yieldEntryInterval)
         self.yieldTimeInterval = yieldTimeInterval
         self.useBulkEnumeration = useBulkEnumeration
+        self.stallTimeout = stallTimeout
     }
 }
 
@@ -29,7 +34,9 @@ public struct DiskUsageScanOptions: Equatable, Sendable {
 /// once. Symbolic links contribute only the link itself and are never traversed.
 public final class DiskUsageScanner: @unchecked Sendable {
     private let options: DiskUsageScanOptions
-    private let queue = DispatchQueue(label: "app.wayfinder.disk-usage", qos: .userInitiated)
+    /// Concurrent so a hung `getattrlistbulk` on one volume cannot pin later scans.
+    private let queue = DispatchQueue(label: "app.wayfinder.disk-usage", qos: .userInitiated, attributes: .concurrent)
+    private let watchdogQueue = DispatchQueue(label: "app.wayfinder.disk-usage.watchdog", qos: .userInitiated)
     private let stateLock = NSLock()
     private var activeFlag: CancelFlag?
     private var entryHook: ((Int) -> Void)?
@@ -120,6 +127,7 @@ public final class DiskUsageScanner: @unchecked Sendable {
         stateLock.unlock()
 
         return AsyncStream(bufferingPolicy: .bufferingNewest(8)) { continuation in
+            let emitter = ScanEmitter(continuation: continuation)
             continuation.onTermination = { @Sendable _ in
                 flag.cancel()
             }
@@ -129,11 +137,8 @@ public final class DiskUsageScanner: @unchecked Sendable {
                     flag: flag,
                     hook: hook,
                     generation: generationAtStart,
-                    emit: { snapshot in
-                        continuation.yield(snapshot)
-                    }
+                    emitter: emitter
                 )
-                continuation.finish()
             }
         }
     }
@@ -151,24 +156,39 @@ public final class DiskUsageScanner: @unchecked Sendable {
         flag: CancelFlag,
         hook: ((Int) -> Void)?,
         generation generationAtStart: Int,
-        emit: (DiskUsageSnapshot) -> Void
+        emitter: ScanEmitter
     ) {
+        let stall = resolvedStallTimeout(for: root)
+        let progress = ScanProgress()
+        let watchdog = startWatchdog(stall: stall, flag: flag, progress: progress, root: root, emitter: emitter)
+        defer { watchdog?.cancel() }
+
         var isDirectory: ObjCBool = false
         guard FileManager.default.fileExists(atPath: root.path, isDirectory: &isDirectory), isDirectory.boolValue else {
-            emit(DiskUsageSnapshot.empty(root: root, missing: true))
+            emitter.finish(DiskUsageSnapshot.empty(root: root, missing: true))
             return
         }
-        let context = ScanContext(options: options, hook: hook)
+        if flag.isCancelled {
+            emitter.finish(progress.terminalSnapshot(root: root, cancelled: true))
+            return
+        }
+        let context = ScanContext(options: options, hook: hook, progress: progress)
         let node = MutableNode.directory(url: root)
         node.ownSize = metadataSize(of: root)
-        emit(context.makeSnapshot(root: node, complete: false, cancelled: false))
-        scan(directory: node, root: node, context: context, flag: flag, depth: 0, emit: emit)
-        let cancelled = flag.isCancelled
-        let snapshot = context.makeSnapshot(root: node, complete: !cancelled, cancelled: cancelled)
+        emitter.yield(context.makeSnapshot(root: node, complete: false, cancelled: false))
+        scan(directory: node, root: node, context: context, flag: flag, depth: 0, emitter: emitter)
+        let timedOut = progress.didTimeOut
+        let cancelled = flag.isCancelled || timedOut
+        var snapshot = context.makeSnapshot(root: node, complete: !cancelled, cancelled: cancelled)
+        snapshot.timedOut = timedOut
+        if timedOut {
+            snapshot.wasCancelled = true
+            snapshot.isComplete = false
+        }
         if !cancelled && !snapshot.rootIsMissing && currentGeneration(root) == generationAtStart {
             store(snapshot, for: root)
         }
-        emit(snapshot)
+        emitter.finish(snapshot)
     }
 
     private func scan(
@@ -177,7 +197,7 @@ public final class DiskUsageScanner: @unchecked Sendable {
         context: ScanContext,
         flag: CancelFlag,
         depth: Int,
-        emit: (DiskUsageSnapshot) -> Void
+        emitter: ScanEmitter
     ) {
         if flag.isCancelled { return }
         if depth > 256 {
@@ -191,8 +211,9 @@ public final class DiskUsageScanner: @unchecked Sendable {
         }
         let children: [ListedChild]
         do {
-            children = try listChildren(of: node.url, context: context)
+            children = try listChildren(of: node.url, context: context, flag: flag)
         } catch {
+            if flag.isCancelled { return }
             node.unreadable = true
             context.recordUnreadable(node.url)
             return
@@ -200,6 +221,7 @@ public final class DiskUsageScanner: @unchecked Sendable {
         for child in children {
             if flag.isCancelled { return }
             context.scannedEntryCount += 1
+            context.noteProgress()
             context.hook?(context.scannedEntryCount)
             if flag.isCancelled { return }
             let measured = context.account(child)
@@ -223,18 +245,20 @@ public final class DiskUsageScanner: @unchecked Sendable {
                 folder.isPackage = child.isPackage
                 folder.ownSize = measured
                 node.children.append(folder)
-                scan(directory: folder, root: root, context: context, flag: flag, depth: depth + 1, emit: emit)
+                scan(directory: folder, root: root, context: context, flag: flag, depth: depth + 1, emitter: emitter)
             }
             if context.shouldYield() {
-                emit(context.makeSnapshot(root: root, complete: false, cancelled: false))
+                emitter.yield(context.makeSnapshot(root: root, complete: false, cancelled: false))
             }
         }
     }
 
-    private func listChildren(of url: URL, context: ScanContext) throws -> [ListedChild] {
+    private func listChildren(of url: URL, context: ScanContext, flag: CancelFlag) throws -> [ListedChild] {
+        if flag.isCancelled { throw FileIOError.cancelled }
+        context.noteProgress()
         if context.bulkEnabled && options.useBulkEnumeration {
             do {
-                let entries = try BulkDirectoryListing.list(url: url)
+                let entries = try BulkDirectoryListing.list(url: url, isCancelled: { flag.isCancelled })
                 if !context.bulkVerified {
                     if let names = try? FileManager.default.contentsOfDirectory(atPath: url.path) {
                         if Set(names) != Set(entries.map(\.name)) {
@@ -250,11 +274,13 @@ public final class DiskUsageScanner: @unchecked Sendable {
                 case .unsupported, .malformed:
                     context.bulkEnabled = false
                     return try resourceChildren(of: url)
-                case .posix:
+                case .posix(let code):
+                    if flag.isCancelled || code == EINTR { throw FileIOError.cancelled }
                     throw error
                 }
             }
         }
+        if flag.isCancelled { throw FileIOError.cancelled }
         return try resourceChildren(of: url)
     }
 
@@ -368,6 +394,38 @@ public final class DiskUsageScanner: @unchecked Sendable {
         cache[key]?.usedAt = CFAbsoluteTimeGetCurrent()
         stateLock.unlock()
     }
+
+    private func resolvedStallTimeout(for root: URL) -> TimeInterval {
+        if let stallTimeout = options.stallTimeout {
+            return stallTimeout
+        }
+        return IOTimeoutPolicy.standard.timeout(for: root)
+    }
+
+    private func startWatchdog(
+        stall: TimeInterval,
+        flag: CancelFlag,
+        progress: ScanProgress,
+        root: URL,
+        emitter: ScanEmitter
+    ) -> DispatchSourceTimer? {
+        guard stall > 0 else { return nil }
+        let timer = DispatchSource.makeTimerSource(queue: watchdogQueue)
+        timer.schedule(deadline: .now() + min(0.25, stall), repeating: min(0.25, max(stall / 4, 0.05)))
+        timer.setEventHandler {
+            guard progress.stalled(for: stall) else { return }
+            progress.markTimedOut()
+            flag.cancel()
+            var snapshot = DiskUsageSnapshot.empty(root: root, missing: false)
+            snapshot.isComplete = false
+            snapshot.wasCancelled = true
+            snapshot.timedOut = true
+            snapshot.scannedEntryCount = progress.entryCount
+            emitter.finish(snapshot)
+        }
+        timer.resume()
+        return timer
+    }
 }
 
 private struct CacheEntry {
@@ -420,6 +478,90 @@ private func posixStat(_ url: URL) -> POSIXAttributes? {
         links: Int(info.st_nlink),
         blocks: Int64(info.st_blocks)
     )
+}
+
+private final class ScanEmitter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuation: AsyncStream<DiskUsageSnapshot>.Continuation?
+    private var finished = false
+
+    init(continuation: AsyncStream<DiskUsageSnapshot>.Continuation) {
+        self.continuation = continuation
+    }
+
+    func yield(_ snapshot: DiskUsageSnapshot) {
+        lock.lock()
+        let current = finished ? nil : continuation
+        lock.unlock()
+        current?.yield(snapshot)
+    }
+
+    func finish(_ snapshot: DiskUsageSnapshot) {
+        lock.lock()
+        guard !finished, let continuation else {
+            lock.unlock()
+            return
+        }
+        finished = true
+        self.continuation = nil
+        lock.unlock()
+        continuation.yield(snapshot)
+        continuation.finish()
+    }
+}
+
+private final class ScanProgress: @unchecked Sendable {
+    private let lock = NSLock()
+    private var lastProgress = CFAbsoluteTimeGetCurrent()
+    private var timedOut = false
+    private var storedEntryCount = 0
+
+    var entryCount: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return storedEntryCount
+    }
+
+    var didTimeOut: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return timedOut
+    }
+
+    func note(entryCount: Int) {
+        lock.lock()
+        storedEntryCount = entryCount
+        lastProgress = CFAbsoluteTimeGetCurrent()
+        lock.unlock()
+    }
+
+    func beat() {
+        lock.lock()
+        lastProgress = CFAbsoluteTimeGetCurrent()
+        lock.unlock()
+    }
+
+    func stalled(for timeout: TimeInterval) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        if timedOut { return false }
+        return CFAbsoluteTimeGetCurrent() - lastProgress >= timeout
+    }
+
+    func markTimedOut() {
+        lock.lock()
+        timedOut = true
+        lock.unlock()
+    }
+
+    func terminalSnapshot(root: URL, cancelled: Bool) -> DiskUsageSnapshot {
+        var snapshot = DiskUsageSnapshot.empty(root: root, missing: false)
+        snapshot.isComplete = false
+        snapshot.wasCancelled = cancelled
+        snapshot.timedOut = didTimeOut
+        snapshot.scannedEntryCount = entryCount
+        return snapshot
+    }
 }
 
 private final class CancelFlag: @unchecked Sendable {
@@ -522,6 +664,7 @@ private final class MutableNode {
 private final class ScanContext {
     let options: DiskUsageScanOptions
     let hook: ((Int) -> Void)?
+    let progress: ScanProgress
     var scannedEntryCount = 0
     var bulkEnabled: Bool
     var bulkVerified = false
@@ -533,10 +676,15 @@ private final class ScanContext {
     private var lastYield = CFAbsoluteTimeGetCurrent()
     private var entriesAtYield = 0
 
-    init(options: DiskUsageScanOptions, hook: ((Int) -> Void)?) {
+    init(options: DiskUsageScanOptions, hook: ((Int) -> Void)?, progress: ScanProgress) {
         self.options = options
         self.hook = hook
+        self.progress = progress
         self.bulkEnabled = options.useBulkEnumeration
+    }
+
+    func noteProgress() {
+        progress.note(entryCount: scannedEntryCount)
     }
 
     func recordUnreadable(_ url: URL) {
