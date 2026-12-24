@@ -76,9 +76,15 @@ final class ViewSettingsUITests: XCTestCase {
 
     func testFolderOverrideSurvivesRelaunch() {
         openFolder("Documents")
+        XCTAssertTrue(waitForOrder("Projects,Notes.txt", timeout: 8), listOrder())
+        // Remember first. Toggling Folders on Top before an override exists
+        // edits the global default, which would also change Downloads.
+        chooseViewMenu("Remember This Folder's View")
         chooseViewMenu("Folders on Top")
         XCTAssertTrue(waitForOrder("Notes.txt,Projects", timeout: 8), listOrder())
-        chooseViewMenu("Remember This Folder's View")
+
+        openFolderFromHome("Downloads")
+        XCTAssertTrue(waitForOrder("Inbox,Archive.zip", timeout: 8), "Downloads has no override, so the default should stay folders on top. \(listOrder())")
 
         app.terminate()
         app = XCUIApplication()
