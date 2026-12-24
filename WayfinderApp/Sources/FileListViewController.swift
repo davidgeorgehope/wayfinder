@@ -269,7 +269,11 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
                 cell.textField?.setAccessibilityIdentifier("fileList.rename")
                 cell.textField?.setAccessibilityLabel(item.name)
             } else {
+                // A reused rename field keeps its previous accessibility label
+                // unless the label is set again for the current name.
                 cell.textField?.setAccessibilityIdentifier(item.name)
+                cell.textField?.setAccessibilityLabel(item.name)
+                cell.textField?.setAccessibilityValue(item.name)
             }
             let icon = NSWorkspace.shared.icon(forFile: item.url.path)
             icon.size = NSSize(width: 20, height: 20)
