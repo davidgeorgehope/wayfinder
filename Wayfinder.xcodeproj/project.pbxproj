@@ -32,6 +32,7 @@
 		4FE9F3441A0343E76CE2F9A7 /* DirectorySorterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1E9541CFE2C6AA77F06F409 /* DirectorySorterTests.swift */; };
 		D95BD794F2488678C4E9C6C4 /* DiskUsageScannerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6817AEF47C1B857521B491FC /* DiskUsageScannerTests.swift */; };
 		9B906748DE4B9C6041B2BFFE /* FileAccessBookmarkTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C44FF493699A2E1564EE56C9 /* FileAccessBookmarkTests.swift */; };
+		A4E2423B654B793C4D589D6C /* FileClipboardTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B35E0010D5B105888F4F9D4D /* FileClipboardTests.swift */; };
 		317B4E46D064195B747C861C /* FileNameRulesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13E33F83F9D198EDCB2C4554 /* FileNameRulesTests.swift */; };
 		3E72929D7F3A3CAA3805327A /* FileOperationsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7542465520B8610BEA761CD9 /* FileOperationsTests.swift */; };
 		CD6F1D1329EE68B093DE218A /* NavigationHistoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F93C80BC3298E20B646E4B6A /* NavigationHistoryTests.swift */; };
@@ -85,6 +86,7 @@
 		C1E9541CFE2C6AA77F06F409 /* DirectorySorterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DirectorySorterTests.swift; sourceTree = "<group>"; };
 		6817AEF47C1B857521B491FC /* DiskUsageScannerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiskUsageScannerTests.swift; sourceTree = "<group>"; };
 		C44FF493699A2E1564EE56C9 /* FileAccessBookmarkTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileAccessBookmarkTests.swift; sourceTree = "<group>"; };
+		B35E0010D5B105888F4F9D4D /* FileClipboardTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileClipboardTests.swift; sourceTree = "<group>"; };
 		13E33F83F9D198EDCB2C4554 /* FileNameRulesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileNameRulesTests.swift; sourceTree = "<group>"; };
 		7542465520B8610BEA761CD9 /* FileOperationsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileOperationsTests.swift; sourceTree = "<group>"; };
 		F93C80BC3298E20B646E4B6A /* NavigationHistoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NavigationHistoryTests.swift; sourceTree = "<group>"; };
@@ -185,6 +187,7 @@
 				C1E9541CFE2C6AA77F06F409 /* DirectorySorterTests.swift */,
 				6817AEF47C1B857521B491FC /* DiskUsageScannerTests.swift */,
 				C44FF493699A2E1564EE56C9 /* FileAccessBookmarkTests.swift */,
+				B35E0010D5B105888F4F9D4D /* FileClipboardTests.swift */,
 				13E33F83F9D198EDCB2C4554 /* FileNameRulesTests.swift */,
 				7542465520B8610BEA761CD9 /* FileOperationsTests.swift */,
 				F93C80BC3298E20B646E4B6A /* NavigationHistoryTests.swift */,
@@ -368,6 +371,7 @@
 				4FE9F3441A0343E76CE2F9A7 /* DirectorySorterTests.swift in Sources */,
 				D95BD794F2488678C4E9C6C4 /* DiskUsageScannerTests.swift in Sources */,
 				9B906748DE4B9C6041B2BFFE /* FileAccessBookmarkTests.swift in Sources */,
+				A4E2423B654B793C4D589D6C /* FileClipboardTests.swift in Sources */,
 				317B4E46D064195B747C861C /* FileNameRulesTests.swift in Sources */,
 				3E72929D7F3A3CAA3805327A /* FileOperationsTests.swift in Sources */,
 				CD6F1D1329EE68B093DE218A /* NavigationHistoryTests.swift in Sources */,

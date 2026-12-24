@@ -38,6 +38,7 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
     }()
 
     private var items: [DirectoryItem] = []
+    private var pendingCutURLs: [URL] = []
     private var renamingURL: URL?
     private var renameCancelled = false
     private var spinnerToken = 0
@@ -49,6 +50,16 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         probe.setAccessibilityElement(true)
         probe.setAccessibilityIdentifier("fileList.layout")
         probe.setAccessibilityLabel("Column layout")
+        return probe
+    }()
+    /// Publishes pending-cut names so UI tests can assert the dimmed state
+    /// without reading row opacity.
+    private let cutProbe: NSView = {
+        let probe = NSView(frame: NSRect(x: 0, y: 0, width: 1, height: 1))
+        probe.setAccessibilityElement(true)
+        probe.setAccessibilityIdentifier("fileList.cut")
+        probe.setAccessibilityLabel("Cut items")
+        probe.setAccessibilityValue("")
         return probe
     }()
     private enum ContentState {
@@ -81,6 +92,18 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         updateStatus()
     }
 
+    func setPendingCutURLs(_ urls: [URL]) {
+        let unchanged = pendingCutURLs.count == urls.count && zip(pendingCutURLs, urls).allSatisfy {
+            $0.representsSameLocation(as: $1)
+        }
+        pendingCutURLs = urls
+        publishCutState()
+        guard state == .browsing, !unchanged else { return }
+        // Reloading while the name field is open ends inline rename.
+        guard !isRenaming else { return }
+        tableView.reloadData()
+    }
+
     func display(items: [DirectoryItem], sortKey: SortKey, ascending: Bool) {
         state = .browsing
         stopSpinner()
@@ -89,6 +112,7 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         tableView.sortDescriptors = [NSSortDescriptor(key: sortKey.rawValue, ascending: ascending)]
         suppressSort = false
         tableView.reloadData()
+        publishCutState()
         scrollView.isHidden = false
         grantView.isHidden = true
         failureLabel.isHidden = true
@@ -176,16 +200,26 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         beginRename(item.url)
     }
 
-    func beginRename(_ url: URL) {
-        guard state == .browsing, let row = items.firstIndex(where: { $0.url.representsSameLocation(as: url) }) else { return }
+    @discardableResult
+    func beginRename(_ url: URL) -> Bool {
+        guard state == .browsing, let row = rowIndex(matching: url) else { return false }
         renamingURL = items[row].url
         renameCancelled = false
         tableView.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
         tableView.scrollRowToVisible(row)
+        tableView.layoutSubtreeIfNeeded()
         tableView.editColumn(0, row: row, with: nil, select: false)
         DispatchQueue.main.async { [weak self] in
             self?.selectRenameStem()
         }
+        return true
+    }
+
+    private func rowIndex(matching url: URL) -> Int? {
+        if let row = items.firstIndex(where: { $0.url.representsSameLocation(as: url) }) {
+            return row
+        }
+        return items.firstIndex(where: { $0.name == url.lastPathComponent })
     }
 
     func numberOfRows(in tableView: NSTableView) -> Int {
@@ -216,6 +250,7 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
             cell.imageView?.image = icon
             cell.setAccessibilityLabel(item.name)
             cell.setAccessibilityIdentifier(item.name)
+            applyCutAppearance(to: cell, item: item)
         case "date":
             if let date = item.modificationDate {
                 cell.textField?.stringValue = dateFormatter.string(from: date)
@@ -231,6 +266,7 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         default:
             cell.textField?.stringValue = item.kind
         }
+        applyCutAppearance(to: cell, item: item)
         return cell
     }
 
@@ -239,7 +275,14 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         let rowView = tableView.makeView(withIdentifier: identifier, owner: self) as? NSTableRowView ?? NSTableRowView()
         rowView.identifier = identifier
         if items.indices.contains(row) {
-            rowView.setAccessibilityLabel(items[row].name)
+            let item = items[row]
+            rowView.setAccessibilityLabel(item.name)
+            let cut = isPendingCut(item.url)
+            rowView.alphaValue = cut ? 0.42 : 1
+            rowView.setAccessibilityValue(cut ? "cut" : "")
+        } else {
+            rowView.alphaValue = 1
+            rowView.setAccessibilityValue("")
         }
         return rowView
     }
@@ -525,6 +568,8 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         statusBar.addSubview(statusLabel)
         layoutProbe.translatesAutoresizingMaskIntoConstraints = false
         statusBar.addSubview(layoutProbe)
+        cutProbe.translatesAutoresizingMaskIntoConstraints = false
+        statusBar.addSubview(cutProbe)
 
         NSLayoutConstraint.activate([
             scrollView.topAnchor.constraint(equalTo: view.topAnchor),
@@ -558,7 +603,11 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
             layoutProbe.trailingAnchor.constraint(equalTo: statusBar.trailingAnchor, constant: -8),
             layoutProbe.centerYAnchor.constraint(equalTo: statusBar.centerYAnchor),
             layoutProbe.widthAnchor.constraint(equalToConstant: 4),
-            layoutProbe.heightAnchor.constraint(equalToConstant: 4)
+            layoutProbe.heightAnchor.constraint(equalToConstant: 4),
+            cutProbe.trailingAnchor.constraint(equalTo: layoutProbe.leadingAnchor, constant: -4),
+            cutProbe.centerYAnchor.constraint(equalTo: statusBar.centerYAnchor),
+            cutProbe.widthAnchor.constraint(equalToConstant: 4),
+            cutProbe.heightAnchor.constraint(equalToConstant: 4)
         ])
     }
 
@@ -648,7 +697,31 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
             } else {
                 statusLabel.stringValue = "\(count) items"
             }
+            let cutCount = pendingCutURLs.count
+            if cutCount == 1 {
+                statusLabel.stringValue += " · 1 item cut"
+            } else if cutCount > 1 {
+                statusLabel.stringValue += " · \(cutCount) items cut"
+            }
         }
+    }
+
+    private func isPendingCut(_ url: URL) -> Bool {
+        pendingCutURLs.contains { $0.representsSameLocation(as: url) }
+    }
+
+    private func applyCutAppearance(to cell: NSTableCellView, item: DirectoryItem) {
+        let cut = isPendingCut(item.url)
+        cell.alphaValue = cut ? 0.42 : 1
+        cell.textField?.textColor = cut ? .secondaryLabelColor : .labelColor
+        cell.imageView?.alphaValue = cut ? 0.42 : 1
+        cell.setAccessibilityValue(cut ? "cut" : "")
+    }
+
+    private func publishCutState() {
+        let names = items.filter { isPendingCut($0.url) }.map(\.name)
+        cutProbe.setAccessibilityValue(names.joined(separator: ","))
+        updateStatus()
     }
 
     @objc private func doubleClicked() {

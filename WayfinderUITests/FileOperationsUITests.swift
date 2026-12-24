@@ -19,7 +19,7 @@ final class FileOperationsUITests: XCTestCase {
         XCTAssertTrue(row("Documents").waitForExistence(timeout: 8))
         app.typeKey("n", modifierFlags: [.command, .shift])
         let rename = renameField()
-        XCTAssertTrue(rename.waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertTrue(rename.waitForExistence(timeout: 8), "New Folder should open inline rename. \(app.debugDescription)")
         XCTAssertEqual(rename.label, "untitled folder")
         rename.click()
         rename.typeKey("a", modifierFlags: .command)
@@ -49,6 +49,9 @@ final class FileOperationsUITests: XCTestCase {
         XCTAssertTrue(rowMenu.menuItems["Open"].exists)
         XCTAssertTrue(rowMenu.menuItems["Open With"].exists)
         XCTAssertTrue(rowMenu.menuItems["Quick Look"].exists)
+        XCTAssertTrue(rowMenu.menuItems["Cut"].exists)
+        XCTAssertTrue(rowMenu.menuItems["Copy"].exists)
+        XCTAssertTrue(rowMenu.menuItems["Paste"].exists)
         XCTAssertTrue(rowMenu.menuItems["Rename"].exists)
         XCTAssertTrue(rowMenu.menuItems["Duplicate"].exists)
         XCTAssertTrue(rowMenu.menuItems["Move to Trash"].exists)
@@ -61,10 +64,139 @@ final class FileOperationsUITests: XCTestCase {
         rightClickEmptyListArea()
         let emptyMenu = contextMenu()
         XCTAssertTrue(emptyMenu.waitForExistence(timeout: 4), app.debugDescription)
+        XCTAssertTrue(emptyMenu.menuItems["Paste"].exists)
         XCTAssertTrue(emptyMenu.menuItems["New Folder"].exists)
         XCTAssertFalse(emptyMenu.menuItems["Open in Terminal"].exists)
         XCTAssertFalse(emptyMenu.menuItems["Rename"].exists)
+        XCTAssertFalse(emptyMenu.menuItems["Cut"].exists)
         app.typeKey(.escape, modifierFlags: [])
+    }
+
+    func testCutDimsSelectionAndEscapeRestoresAppearance() {
+        openFolder("Documents")
+        XCTAssertTrue(row("Notes.txt").waitForExistence(timeout: 8))
+        row("Notes.txt").click()
+        app.typeKey("x", modifierFlags: .command)
+        XCTAssertTrue(waitForCutState("Notes.txt", timeout: 4), cutState())
+
+        button("toolbar.home").click()
+        XCTAssertTrue(row("Documents").waitForExistence(timeout: 8))
+        XCTAssertEqual(cutState(), "", "Home should not list Documents/Notes.txt, but the cut stays pending")
+
+        openFolder("Documents")
+        XCTAssertTrue(row("Notes.txt").waitForExistence(timeout: 8))
+        XCTAssertTrue(waitForCutState("Notes.txt", timeout: 4), cutState())
+
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(waitForCutState("", timeout: 4), cutState())
+        XCTAssertTrue(row("Notes.txt").exists)
+    }
+
+    func testEscapeCancelsCutSoPasteDoesNotCopyTheFiles() {
+        openFolder("Downloads")
+        XCTAssertTrue(row("Archive.zip").waitForExistence(timeout: 8))
+        row("Archive.zip").click()
+        app.typeKey("x", modifierFlags: .command)
+        XCTAssertTrue(waitForCutState("Archive.zip", timeout: 4), cutState())
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(waitForCutState("", timeout: 4), cutState())
+
+        app.typeKey("v", modifierFlags: .command)
+        XCTAssertTrue(row("Archive.zip").waitForExistence(timeout: 4))
+        XCTAssertFalse(row("Archive copy.zip").waitForExistence(timeout: 2))
+        XCTAssertTrue(row("Archive.zip").exists)
+    }
+
+    func testEscapeAfterCutRestoresTheEarlierCopy() {
+        openFolder("Documents")
+        XCTAssertTrue(row("Notes.txt").waitForExistence(timeout: 8))
+        row("Notes.txt").click()
+        app.typeKey("c", modifierFlags: .command)
+
+        button("toolbar.home").click()
+        openFolder("Downloads")
+        XCTAssertTrue(row("Archive.zip").waitForExistence(timeout: 8))
+        row("Archive.zip").click()
+        app.typeKey("x", modifierFlags: .command)
+        XCTAssertTrue(waitForCutState("Archive.zip", timeout: 4), cutState())
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(waitForCutState("", timeout: 4), cutState())
+
+        app.typeKey("v", modifierFlags: .command)
+        XCTAssertTrue(row("Notes.txt").waitForExistence(timeout: 8))
+        XCTAssertFalse(row("Archive copy.zip").exists)
+        XCTAssertTrue(row("Archive.zip").exists)
+    }
+
+    func testCutThenPasteMovesTheFile() {
+        openFolder("Documents")
+        XCTAssertTrue(row("Notes.txt").waitForExistence(timeout: 8))
+        row("Notes.txt").click()
+        app.typeKey("x", modifierFlags: .command)
+        XCTAssertTrue(waitForCutState("Notes.txt", timeout: 4), cutState())
+
+        button("toolbar.home").click()
+        XCTAssertTrue(row("Downloads").waitForExistence(timeout: 8))
+        openFolder("Downloads")
+        XCTAssertTrue(row("Archive.zip").waitForExistence(timeout: 8))
+        app.typeKey("v", modifierFlags: .command)
+        XCTAssertTrue(row("Notes.txt").waitForExistence(timeout: 8))
+        XCTAssertTrue(waitForCutState("", timeout: 4), cutState())
+
+        button("toolbar.home").click()
+        openFolder("Documents")
+        XCTAssertTrue(row("Projects").waitForExistence(timeout: 8))
+        XCTAssertTrue(waitForAbsence(row("Notes.txt"), timeout: 8))
+    }
+
+    func testCopyThenPasteLeavesTheOriginal() {
+        openFolder("Documents")
+        XCTAssertTrue(row("Notes.txt").waitForExistence(timeout: 8))
+        row("Notes.txt").click()
+        app.typeKey("c", modifierFlags: .command)
+        XCTAssertEqual(cutState(), "")
+
+        button("toolbar.home").click()
+        openFolder("Downloads")
+        XCTAssertTrue(row("Archive.zip").waitForExistence(timeout: 8))
+        app.typeKey("v", modifierFlags: .command)
+        XCTAssertTrue(row("Notes.txt").waitForExistence(timeout: 8))
+
+        button("toolbar.home").click()
+        openFolder("Documents")
+        XCTAssertTrue(row("Notes.txt").waitForExistence(timeout: 8))
+    }
+
+    func testInlineRenameKeepsTextCutAndPaste() {
+        XCTAssertTrue(row("Documents").waitForExistence(timeout: 8))
+        app.typeKey("n", modifierFlags: [.command, .shift])
+        let rename = renameField()
+        XCTAssertTrue(rename.waitForExistence(timeout: 8), app.debugDescription)
+        rename.click()
+        rename.typeKey("a", modifierFlags: .command)
+        rename.typeKey("x", modifierFlags: .command)
+        XCTAssertEqual(cutState(), "", "Cutting text in the rename field must not cut files")
+        rename.typeText("Inbox")
+        app.typeKey(.enter, modifierFlags: [])
+        XCTAssertTrue(row("Inbox").waitForExistence(timeout: 8))
+    }
+
+    func testPathFieldKeepsTextCopyAndPaste() {
+        XCTAssertTrue(row("Documents").waitForExistence(timeout: 8))
+        row("Documents").click()
+        app.typeKey("x", modifierFlags: .command)
+        XCTAssertTrue(waitForCutState("Documents", timeout: 4), cutState())
+
+        app.typeKey("l", modifierFlags: .command)
+        let field = app.textFields["path.field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 4))
+        field.typeKey("a", modifierFlags: .command)
+        field.typeKey("c", modifierFlags: .command)
+        field.typeKey("v", modifierFlags: .command)
+        XCTAssertTrue(waitForCutState("Documents", timeout: 4), "Pasting in the path field must not paste files")
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertFalse(app.textFields["path.field"].exists)
+        XCTAssertTrue(waitForCutState("Documents", timeout: 4), cutState())
     }
 
     private func openFolder(_ name: String) {
@@ -75,6 +207,26 @@ final class FileOperationsUITests: XCTestCase {
 
     private func row(_ name: String) -> XCUIElement {
         app.tables["fileList"].staticTexts[name]
+    }
+
+    private func button(_ identifier: String) -> XCUIElement {
+        app.buttons[identifier]
+    }
+
+    private func cutState() -> String {
+        let probe = app.descendants(matching: .any)["fileList.cut"]
+        return (probe.value as? String) ?? ""
+    }
+
+    private func waitForCutState(_ expected: String, timeout: TimeInterval) -> Bool {
+        let probe = app.descendants(matching: .any)["fileList.cut"]
+        guard probe.waitForExistence(timeout: timeout) else { return false }
+        let matched = NSPredicate { evaluated, _ in
+            guard let element = evaluated as? XCUIElement else { return false }
+            return ((element.value as? String) ?? "") == expected
+        }
+        let expectation = XCTNSPredicateExpectation(predicate: matched, object: probe)
+        return XCTWaiter().wait(for: [expectation], timeout: timeout) == .completed
     }
 
     private func renameField() -> XCUIElement {

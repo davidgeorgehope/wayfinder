@@ -25,7 +25,7 @@ Back, Forward, Up, and Home stay in the toolbar. The path bar under the toolbar 
 
 The first time you open Home, choose **Grant Folder Access…** and allow your home folder. That one grant covers Desktop, Documents, and Downloads.
 
-Return opens the selection. F2 renames in place. ⌘⇧N creates a folder, ⌘D duplicates, and ⌘⌫ moves the selection to the Trash. Drag onto a folder, the sidebar, or the breadcrumb to move; hold Option to copy. Name clashes ask Keep Both, Replace, or Stop.
+Return opens the selection. F2 renames in place. ⌘⇧N creates a folder, ⌘D duplicates, and ⌘⌫ moves the selection to the Trash. ⌘X cuts the selection and dims those items until you paste; ⌘C copies; ⌘V pastes (a cut is moved, a copy is copied); ⌘⌥V always moves. Escape cancels a pending cut. Drag onto a folder, the sidebar, or the breadcrumb to move; hold Option to copy. Name clashes ask Keep Both, Replace, or Stop.
 
 ## Build
 
