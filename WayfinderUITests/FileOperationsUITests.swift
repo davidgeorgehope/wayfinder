@@ -44,21 +44,25 @@ final class FileOperationsUITests: XCTestCase {
     func testContextMenuOnRowAndEmptyArea() {
         XCTAssertTrue(row("Documents").waitForExistence(timeout: 8))
         row("Documents").rightClick()
-        XCTAssertTrue(contextItem("Open").waitForExistence(timeout: 4), app.debugDescription)
-        XCTAssertTrue(contextItem("Quick Look").exists)
-        XCTAssertTrue(contextItem("Rename").exists)
-        XCTAssertTrue(contextItem("Duplicate").exists)
-        XCTAssertTrue(contextItem("Move to Trash").exists)
-        XCTAssertTrue(contextItem("New Folder").exists)
-        XCTAssertTrue(contextItem("Copy Path").exists)
-        XCTAssertTrue(contextItem("Reveal in Finder").exists)
-        XCTAssertFalse(contextItem("Open in Terminal").exists)
+        let rowMenu = contextMenu()
+        XCTAssertTrue(rowMenu.waitForExistence(timeout: 4), app.debugDescription)
+        XCTAssertTrue(rowMenu.menuItems["Open"].exists)
+        XCTAssertTrue(rowMenu.menuItems["Quick Look"].exists)
+        XCTAssertTrue(rowMenu.menuItems["Rename"].exists)
+        XCTAssertTrue(rowMenu.menuItems["Duplicate"].exists)
+        XCTAssertTrue(rowMenu.menuItems["Move to Trash"].exists)
+        XCTAssertTrue(rowMenu.menuItems["New Folder"].exists)
+        XCTAssertTrue(rowMenu.menuItems["Copy Path"].exists)
+        XCTAssertTrue(rowMenu.menuItems["Reveal in Finder"].exists)
+        XCTAssertFalse(rowMenu.menuItems["Open in Terminal"].exists)
         app.typeKey(.escape, modifierFlags: [])
 
         rightClickEmptyListArea()
-        XCTAssertTrue(contextItem("New Folder").waitForExistence(timeout: 4), app.debugDescription)
-        XCTAssertFalse(contextItem("Open in Terminal").exists)
-        XCTAssertFalse(contextItem("Rename").exists)
+        let emptyMenu = contextMenu()
+        XCTAssertTrue(emptyMenu.waitForExistence(timeout: 4), app.debugDescription)
+        XCTAssertTrue(emptyMenu.menuItems["New Folder"].exists)
+        XCTAssertFalse(emptyMenu.menuItems["Open in Terminal"].exists)
+        XCTAssertFalse(emptyMenu.menuItems["Rename"].exists)
         app.typeKey(.escape, modifierFlags: [])
     }
 
@@ -78,15 +82,8 @@ final class FileOperationsUITests: XCTestCase {
         return app.descendants(matching: .any)["fileList.rename"]
     }
 
-    /// Menu-bar items such as Edit ▸ Rename stay in `app.menuItems`. Read the
-    /// contextual menu that just opened instead.
-    private func contextItem(_ title: String) -> XCUIElement {
-        let menus = app.menus
-        if menus.count > 0 {
-            let item = menus.element(boundBy: menus.count - 1).menuItems[title]
-            if item.exists { return item }
-        }
-        return app.menuItems[title]
+    private func contextMenu() -> XCUIElement {
+        app.menus["Wayfinder Context"]
     }
 
     private func rightClickEmptyListArea() {
