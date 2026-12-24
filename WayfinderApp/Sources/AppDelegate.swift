@@ -79,6 +79,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Back and Forward: ⌥← and ⌥→, or ⌘[ and ⌘]. Side mouse buttons do the same.
         Up to the enclosing folder: ⌥↑ or ⌘↑.
         Open the selection: Return or ⌥↓.
+        Rename: F2. New Folder: ⌘⇧N. Duplicate: ⌘D. Move to Trash: ⌘⌫.
         Home: the Home button, or ⌘⇧H.
         Edit the path: ⌘L or ⌃L. Tab completes folder names. Escape cancels.
         Show hidden files: ⌘⇧.

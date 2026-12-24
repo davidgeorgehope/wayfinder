@@ -3,12 +3,44 @@ import WayfinderCore
 
 final class SegmentButton: NSButton {
     var url: URL?
+    var onDrop: (([URL], URL, Bool) -> Void)?
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        registerForDraggedTypes([.fileURL])
+    }
+
+    required init?(coder: NSCoder) {
+        super.init(coder: coder)
+        registerForDraggedTypes([.fileURL])
+    }
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        url == nil ? [] : (DragPasteboard.wantsCopy(sender) ? .copy : .move)
+    }
+
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        draggingEntered(sender)
+    }
+
+    override func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        url != nil
+    }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        guard let url else { return false }
+        let urls = DragPasteboard.fileURLs(from: sender.draggingPasteboard)
+        guard !urls.isEmpty else { return false }
+        onDrop?(urls, url, DragPasteboard.wantsCopy(sender))
+        return true
+    }
 }
 
 final class BreadcrumbBar: NSView, NSTextFieldDelegate {
     var onSelect: ((URL) -> Void)?
     var onSubmit: ((String) -> Void)?
     var onCancel: (() -> Void)?
+    var onDrop: (([URL], URL, Bool) -> Void)?
     var folderNames: ((URL) -> [String])?
 
     private var resolver: PathResolver?
@@ -77,6 +109,9 @@ final class BreadcrumbBar: NSView, NSTextFieldDelegate {
             button.font = .systemFont(ofSize: 13, weight: index == segments.count - 1 ? .semibold : .regular)
             button.contentTintColor = index == segments.count - 1 ? .labelColor : .secondaryLabelColor
             button.url = segment.url
+            button.onDrop = { [weak self] urls, url, copy in
+                self?.onDrop?(urls, url, copy)
+            }
             button.target = self
             button.action = #selector(segmentClicked(_:))
             button.setAccessibilityIdentifier("breadcrumb.\(segment.title)")

@@ -853,10 +853,4 @@ private final class SunburstSegmentControl: NSView {
     }
 }
 
-private final class PreviewFile: NSObject, QLPreviewItem {
-    let url: URL
-    init(url: URL) { self.url = url }
-    var previewItemURL: URL? { url }
-    var previewItemTitle: String? { url.lastPathComponent }
-}
 
