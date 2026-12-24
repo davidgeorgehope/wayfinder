@@ -1295,6 +1295,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
                 target.reloadAfterMutation(select: [item.url])
             }
             window?.undoManager?.setActionName("Rename")
+            fileList.applyCommittedRename(from: item.url, to: renamed)
             reloadAfterMutation(select: [renamed])
             return nil
         } catch {

@@ -197,6 +197,18 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
 
     var isRenaming: Bool { renamingURL != nil }
 
+    /// Updates the visible row as soon as the file on disk has been renamed.
+    /// The folder reload is async, and leaving the old accessibility name in
+    /// place makes the previous filename still look present.
+    func applyCommittedRename(from oldURL: URL, to newURL: URL) {
+        guard let index = items.firstIndex(where: { $0.url.representsSameLocation(as: oldURL) }) else { return }
+        items[index].url = newURL
+        items[index].name = newURL.lastPathComponent
+        renamingURL = nil
+        publishRenameSelection("")
+        tableView.reloadData()
+    }
+
     var primarySelectedItem: DirectoryItem? {
         let row = tableView.selectedRow
         guard items.indices.contains(row) else { return nil }
@@ -813,12 +825,16 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
             onRenameEnded?()
             return true
         }
-        if let message = onRenameCommit?(item, raw) {
-            FileOperationAlert.message("Can’t rename “\(item.name)”", informative: message)
-            return false
-        }
+        // End the edit before the commit reloads the folder. A reload that
+        // starts while `renamingURL` is still set is deferred and can leave
+        // the old row name on screen.
         renamingURL = nil
         publishRenameSelection("")
+        if let message = onRenameCommit?(item, raw) {
+            FileOperationAlert.message("Can’t rename “\(item.name)”", informative: message)
+            renamingURL = item.url
+            return false
+        }
         focusList()
         onRenameEnded?()
         return true
