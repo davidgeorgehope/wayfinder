@@ -72,7 +72,7 @@ public final class ViewSettingsStore {
 
     public init(
         store: KeyValueStoring,
-        identityKey: @escaping (URL) -> String = { FolderViewIdentity.key(for: $0) }
+        identityKey: @escaping (URL) -> String = { FolderViewIdentity.cachedOrPathKey(for: $0) }
     ) {
         self.store = store
         self.identityKey = identityKey

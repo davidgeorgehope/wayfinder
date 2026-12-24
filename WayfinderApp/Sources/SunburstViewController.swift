@@ -21,9 +21,11 @@ final class SunburstViewController: NSViewController {
     var onCancel: (() -> Void)?
     var onRescan: (() -> Void)?
     var onGrant: (() -> Void)?
+    var onLeaveLocation: (() -> Void)?
 
     private let canvas = SunburstView()
     private let grantView = GrantAccessView()
+    private let locationStatus = LocationStatusView()
     private let failureLabel = NSTextField(wrappingLabelWithString: "")
     private let retryButton = NSButton(title: "Try Again", target: nil, action: nil)
     private let hudTitle = NSTextField(labelWithString: "")
@@ -102,6 +104,10 @@ final class SunburstViewController: NSViewController {
         grantView.translatesAutoresizingMaskIntoConstraints = false
         grantView.isHidden = true
         grantView.onGrant = { [weak self] in self?.onGrant?() }
+        locationStatus.translatesAutoresizingMaskIntoConstraints = false
+        locationStatus.isHidden = true
+        locationStatus.onRetry = { [weak self] in self?.onRescan?() }
+        locationStatus.onLeave = { [weak self] in self?.onLeaveLocation?() }
         failureLabel.font = .systemFont(ofSize: 13)
         failureLabel.alignment = .center
         failureLabel.isHidden = true
@@ -123,6 +129,7 @@ final class SunburstViewController: NSViewController {
         view.addSubview(hud)
         view.addSubview(controls)
         view.addSubview(grantView)
+        view.addSubview(locationStatus)
         view.addSubview(failureLabel)
         view.addSubview(retryButton)
         hud.addSubview(hudTitle)
@@ -174,6 +181,10 @@ final class SunburstViewController: NSViewController {
             grantView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             grantView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             grantView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            locationStatus.topAnchor.constraint(equalTo: view.topAnchor),
+            locationStatus.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            locationStatus.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            locationStatus.bottomAnchor.constraint(equalTo: view.bottomAnchor),
             failureLabel.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             failureLabel.centerYAnchor.constraint(equalTo: view.centerYAnchor),
             failureLabel.widthAnchor.constraint(lessThanOrEqualTo: view.widthAnchor, constant: -48),
@@ -196,6 +207,7 @@ final class SunburstViewController: NSViewController {
     func showGrant(title: String, message: String) {
         grantView.configure(title: title, message: message)
         grantView.isHidden = false
+        locationStatus.isHidden = true
         failureLabel.isHidden = true
         retryButton.isHidden = true
         canvas.isHidden = true
@@ -206,12 +218,24 @@ final class SunburstViewController: NSViewController {
         failureLabel.isHidden = false
         retryButton.isHidden = false
         grantView.isHidden = true
+        locationStatus.isHidden = true
+        canvas.isHidden = true
+        setScanning(false)
+    }
+
+    func showLocationIssue(_ kind: LocationStatusKind, locationName: String) {
+        locationStatus.configure(kind: kind, locationName: locationName)
+        locationStatus.isHidden = false
+        grantView.isHidden = true
+        failureLabel.isHidden = true
+        retryButton.isHidden = true
         canvas.isHidden = true
         setScanning(false)
     }
 
     func show(snapshot: DiskUsageSnapshot, transition: SunburstTransition) {
         grantView.isHidden = true
+        locationStatus.isHidden = true
         failureLabel.isHidden = true
         retryButton.isHidden = true
         canvas.isHidden = false

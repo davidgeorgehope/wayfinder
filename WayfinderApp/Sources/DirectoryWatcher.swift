@@ -1,5 +1,6 @@
 import CoreServices
 import Foundation
+import WayfinderCore
 
 /// FSEvents for local folders, with a short poll on network volumes.
 final class DirectoryWatcher {
@@ -11,8 +12,10 @@ final class DirectoryWatcher {
     func watch(_ url: URL, onChange: @escaping () -> Void) {
         stop()
         self.onChange = onChange
-        let isLocal = (try? url.resourceValues(forKeys: [.volumeIsLocalKey]))?.volumeIsLocal ?? true
-        if isLocal, startStream(at: url) {
+        // `/Volumes/…` is polled. Stating `volumeIsLocal` on the main thread can
+        // freeze the window when a share is wedged. Local folders still use FSEvents.
+        let isExternal = VolumePath.isExternal(url)
+        if !isExternal, startStream(at: url) {
             return
         }
         pollTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in

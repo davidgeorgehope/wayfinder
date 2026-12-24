@@ -67,6 +67,8 @@ public struct DiskUsageSnapshot: Equatable, Sendable {
     public var scannedEntryCount: Int
     public var isComplete: Bool
     public var wasCancelled: Bool
+    /// The walk stopped because the volume made no progress before the stall timeout.
+    public var timedOut: Bool
     /// Directories that could not be listed (sandbox or POSIX permissions).
     public var unreadablePaths: [URL]
     public var errorCount: Int
@@ -79,12 +81,14 @@ public struct DiskUsageSnapshot: Equatable, Sendable {
         wasCancelled: Bool,
         unreadablePaths: [URL],
         errorCount: Int,
-        rootIsMissing: Bool = false
+        rootIsMissing: Bool = false,
+        timedOut: Bool = false
     ) {
         self.root = root
         self.scannedEntryCount = scannedEntryCount
         self.isComplete = isComplete
         self.wasCancelled = wasCancelled
+        self.timedOut = timedOut
         self.unreadablePaths = unreadablePaths
         self.errorCount = errorCount
         self.rootIsMissing = rootIsMissing

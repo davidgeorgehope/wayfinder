@@ -33,12 +33,12 @@ enum BulkDirectoryError: Error, Equatable {
 /// The call returns information about the link itself. A parse failure throws
 /// so the scanner can fall back to URL resource values.
 enum BulkDirectoryListing {
-    static func list(url: URL) throws -> [BulkDirectoryEntry] {
+    static func list(url: URL, isCancelled: (() -> Bool)? = nil) throws -> [BulkDirectoryEntry] {
         var bufferSize = 64 * 1024
         var last: BulkDirectoryError = .unsupported
         for _ in 0..<4 {
             do {
-                return try read(url: url, bufferSize: bufferSize)
+                return try read(url: url, bufferSize: bufferSize, isCancelled: isCancelled)
             } catch let error as BulkDirectoryError {
                 last = error
                 if case .malformed = error, bufferSize < 1024 * 1024 {
@@ -51,7 +51,7 @@ enum BulkDirectoryListing {
         throw last
     }
 
-    private static func read(url: URL, bufferSize: Int) throws -> [BulkDirectoryEntry] {
+    private static func read(url: URL, bufferSize: Int, isCancelled: (() -> Bool)?) throws -> [BulkDirectoryEntry] {
         let fd = try openDirectory(url)
         defer { Darwin.close(fd) }
         var attributes = attrlist()
@@ -76,6 +76,9 @@ enum BulkDirectoryListing {
         var entries: [BulkDirectoryEntry] = []
         let options = UInt64(FSOPT_ATTR_CMN_EXTENDED) | UInt64(FSOPT_RETURN_REALDEV)
         while true {
+            if isCancelled?() == true {
+                throw BulkDirectoryError.posix(EINTR)
+            }
             let count = getattrlistbulk(fd, &attributes, buffer, bufferSize, options)
             if count < 0 {
                 throw mapErrno(errno)
