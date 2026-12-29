@@ -181,6 +181,71 @@ final class FileOperationsUITests: XCTestCase {
         XCTAssertTrue(row("Inbox").waitForExistence(timeout: 8))
     }
 
+    func testRenameUndoThenRedo() {
+        openFolder("Documents")
+        XCTAssertTrue(row("Notes.txt").waitForExistence(timeout: 8))
+        row("Notes.txt").click()
+        app.typeKey(.F2, modifierFlags: [])
+        let rename = renameField()
+        XCTAssertTrue(rename.waitForExistence(timeout: 8), app.debugDescription)
+        rename.click()
+        rename.typeKey("a", modifierFlags: .command)
+        rename.typeText("V3Renamed.txt")
+        app.typeKey(.enter, modifierFlags: [])
+        XCTAssertTrue(row("V3Renamed.txt").waitForExistence(timeout: 8))
+        XCTAssertTrue(waitForAbsence(row("Notes.txt"), timeout: 8))
+
+        app.typeKey("z", modifierFlags: .command)
+        XCTAssertTrue(row("Notes.txt").waitForExistence(timeout: 8))
+        XCTAssertTrue(waitForAbsence(row("V3Renamed.txt"), timeout: 8))
+
+        app.typeKey("z", modifierFlags: [.command, .shift])
+        XCTAssertTrue(row("V3Renamed.txt").waitForExistence(timeout: 8), "Redo should restore the renamed file. \(app.debugDescription)")
+        XCTAssertTrue(waitForAbsence(row("Notes.txt"), timeout: 8))
+    }
+
+    func testCopyPasteUndoThenRedo() {
+        openFolder("Documents")
+        XCTAssertTrue(row("Notes.txt").waitForExistence(timeout: 8))
+        row("Notes.txt").click()
+        app.typeKey("c", modifierFlags: .command)
+        button("toolbar.home").click()
+        openFolder("Downloads")
+        XCTAssertTrue(row("Archive.zip").waitForExistence(timeout: 8))
+        app.typeKey("v", modifierFlags: .command)
+        XCTAssertTrue(row("Notes.txt").waitForExistence(timeout: 8))
+
+        app.typeKey("z", modifierFlags: .command)
+        XCTAssertTrue(waitForAbsence(row("Notes.txt"), timeout: 8))
+        XCTAssertTrue(row("Archive.zip").exists)
+
+        app.typeKey("z", modifierFlags: [.command, .shift])
+        XCTAssertTrue(row("Notes.txt").waitForExistence(timeout: 8), "Redo should paste the copy again. \(app.debugDescription)")
+    }
+
+    func testCutPasteUndoThenRedo() {
+        openFolder("Documents")
+        XCTAssertTrue(row("Notes.txt").waitForExistence(timeout: 8))
+        row("Notes.txt").click()
+        app.typeKey("x", modifierFlags: .command)
+        button("toolbar.home").click()
+        openFolder("Downloads")
+        XCTAssertTrue(row("Archive.zip").waitForExistence(timeout: 8))
+        app.typeKey("v", modifierFlags: .command)
+        XCTAssertTrue(row("Notes.txt").waitForExistence(timeout: 8))
+
+        app.typeKey("z", modifierFlags: .command)
+        XCTAssertTrue(waitForAbsence(row("Notes.txt"), timeout: 8))
+        button("toolbar.home").click()
+        openFolder("Documents")
+        XCTAssertTrue(row("Notes.txt").waitForExistence(timeout: 8), "Undo should put the cut file back")
+
+        button("toolbar.home").click()
+        openFolder("Downloads")
+        app.typeKey("z", modifierFlags: [.command, .shift])
+        XCTAssertTrue(row("Notes.txt").waitForExistence(timeout: 8), "Redo should move the file again. \(app.debugDescription)")
+    }
+
     func testDuplicateUndoRedoKeepsTheCopySelected() {
         openFolder("Documents")
         XCTAssertTrue(row("Notes.txt").waitForExistence(timeout: 8))

@@ -1506,7 +1506,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
 
     private func commitRename(_ item: DirectoryItem, to name: String) {
         guard !fileOperationInFlight else { return }
-        if window?.undoManager?.isUndoing == true || window?.undoManager?.isRedoing == true {
+        // Capture this before the async rename. By the time it finishes,
+        // undo()/redo() has already returned and isUndoing is false.
+        let reversing = window?.undoManager?.isUndoing == true || window?.undoManager?.isRedoing == true
+        if reversing {
             let undoneURL = item.url.deletingLastPathComponent().appendingPathComponent(name)
             registerUndoInverse("Rename") { target in
                 target.commitRename(
@@ -1522,7 +1525,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
                 cancellation: self.fileOperationCancellation
             )
         } onSuccess: { renamed in
-            if self.window?.undoManager?.isUndoing != true, self.window?.undoManager?.isRedoing != true {
+            if !reversing {
                 self.registerUndoInverse("Rename") { target in
                     target.commitRename(
                         DirectoryItem(url: renamed, name: name, isDirectory: item.isDirectory, kind: item.kind),
@@ -1653,6 +1656,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
 
     private func redoTransfer(_ results: [TransferItemResult]) {
         guard !fileOperationInFlight else { return }
+        registerUndoInverse(results.first?.mode == .copy ? "Copy" : "Move") { target in
+            target.undoTransfer(results)
+        }
         // Recreate the same destinations by transferring again with Keep Both disabled;
         // destinations were unique when the first transfer finished.
         let urls = results.flatMap { [$0.source, $0.destination] }
@@ -1666,9 +1672,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
                 ) { _ in .stop }
             }
         } onSuccess: { _ in
-            self.window?.undoManager?.registerUndo(withTarget: self) { target in
-                target.undoTransfer(results)
-            }
             self.reloadAfterMutation(select: results.map(\.destination))
         }
     }
@@ -1719,10 +1722,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
 
     private func redoCreated(_ urls: [URL], name: String) {
         guard name == "New Folder", let url = urls.first, !fileOperationInFlight else { return }
+        registerCreatedUndo(urls, name: name)
         runFileOperation(accessing: [url], showsProgress: false) {
             try await self.fileOperations.createDirectory(at: url, cancellation: self.fileOperationCancellation)
         } onSuccess: { _ in
-            self.registerCreatedUndo(urls, name: name)
             self.reloadAfterMutation(select: urls)
         }
     }
