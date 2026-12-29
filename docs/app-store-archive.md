@@ -7,15 +7,11 @@ This is the archive and export path for a Mac App Store build. It does not uploa
 | Configuration | Signing | Hardened Runtime | Entitlements |
 | --- | --- | --- | --- |
 | Debug (including CI `xcodebuild test`) | Manual, ad hoc (`-`) | Off | `WayfinderApp/WayfinderApp.entitlements` |
-| Release archive | Automatic, team `TEAMIDPLACEHOLDER` until you replace it | On | Same three sandbox keys |
+| Release archive | Automatic, team `4P2629648N` | On | Same three sandbox keys |
 
-Replace `TEAMIDPLACEHOLDER` with your 10-character Apple Developer Team ID in three places before you archive:
+The Release Team ID is `4P2629648N` in `DEVELOPMENT_TEAM` (`project.yml` and the checked-in Xcode project) and in `teamID` in [`ExportOptions.plist`](../ExportOptions.plist).
 
-1. `DEVELOPMENT_TEAM` on the Release configuration (`project.yml` and the checked-in Xcode project).
-2. `teamID` in [`ExportOptions.plist`](../ExportOptions.plist).
-3. Xcode's Signing & Capabilities pane, if you archive from the IDE.
-
-CI keeps building unsigned/ad hoc. The workflow overrides Release signing back to Manual / `-` so the macos-15 runner does not need a development team, then checks that the signed Release app contains only:
+CI keeps building unsigned/ad hoc. The workflow overrides Release signing back to Manual / `-` and `DEVELOPMENT_TEAM=""` so the macos-15 runner does not need a development team, then checks that the signed Release app contains only:
 
 - `com.apple.security.app-sandbox`
 - `com.apple.security.files.user-selected.read-write`
@@ -30,7 +26,7 @@ There are no temporary-exception entitlements and no `network.server` entitlemen
 
 ## Archive
 
-From the repository root, after the Team ID is set:
+From the repository root:
 
 ```sh
 xcodebuild archive \

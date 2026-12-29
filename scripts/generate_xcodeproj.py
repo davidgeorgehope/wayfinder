@@ -455,7 +455,7 @@ def project_settings(config):
             "ENABLE_NS_ASSERTIONS": "NO",
             "CODE_SIGN_STYLE": "Automatic",
             "CODE_SIGN_IDENTITY": '"Apple Development"',
-            "DEVELOPMENT_TEAM": "TEAMIDPLACEHOLDER",
+            "DEVELOPMENT_TEAM": "4P2629648N",
             "ENABLE_HARDENED_RUNTIME": "YES",
             "CODE_SIGN_INJECT_BASE_ENTITLEMENTS": "NO",
         })

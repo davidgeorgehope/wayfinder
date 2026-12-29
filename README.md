@@ -39,6 +39,6 @@ xcodebuild test -project Wayfinder.xcodeproj -scheme Wayfinder -destination 'pla
 
 `Packages/WayfinderCore` is the Foundation library. `project.yml` describes the same targets for XcodeGen; the checked-in project is what CI builds. GitHub retired the `macos-14` runner, so the workflow runs on `macos-15` and still sets the deployment target to macOS 14. After adding source files, `python3 scripts/generate_xcodeproj.py` rewrites that project. Debug builds are ad-hoc signed so this runs without a development team.
 
-Release archives use Automatic signing, Hardened Runtime, and the App Sandbox. Replace the `TEAMIDPLACEHOLDER` Team ID, then follow [docs/app-store-archive.md](docs/app-store-archive.md) to archive and export with `ExportOptions.plist` (`app-store-connect`). That path does not upload or submit. CI still builds Release ad hoc and fails if the signed entitlements contain anything beyond the three sandbox keys.
+Release archives use Automatic signing with Team ID `4P2629648N`, Hardened Runtime, and the App Sandbox. Follow [docs/app-store-archive.md](docs/app-store-archive.md) to archive and export with `ExportOptions.plist` (`app-store-connect`). That path does not upload or submit. CI still builds Release ad hoc and fails if the signed entitlements contain anything beyond the three sandbox keys.
 
 The App Store category is Productivity: Wayfinder is a file manager for everyday folders and documents. `ITSAppUsesNonExemptEncryption` is `NO`.

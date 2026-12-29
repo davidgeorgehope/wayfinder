@@ -45,7 +45,7 @@ The app shows the window before it resolves bookmarks or enumerates Home. `Launc
 - Every protected folder shows a grant state until the user picks it in the Open panel. That is the sandbox, made explicit instead of a dead end.
 - Unit tests drive `SandboxedFileAccess` with an in-memory bookmark store and a fake coder, so they never open a panel.
 - UI tests launch with `--ui-testing` (a folder inside the app container and `DirectFileAccess`) or `--fresh-access` (empty bookmarks, so the grant button is on screen). Both flags exist only in Debug builds.
-- Release archives turn on Hardened Runtime and Automatic signing with a placeholder Team ID. Day-to-day `xcodebuild test` and CI use ad-hoc signing so the project builds with no development team. Archive and export steps are in [docs/app-store-archive.md](../app-store-archive.md).
+- Release archives turn on Hardened Runtime and Automatic signing with Team ID `4P2629648N`. Day-to-day `xcodebuild test` and CI use ad-hoc signing so the project builds with no development team. Archive and export steps are in [docs/app-store-archive.md](../app-store-archive.md).
 - A direct, non-sandboxed distribution is not the plan. The `FileAccess` protocol still keeps that door from requiring a rewrite if it is ever revisited.
 
 ## Alternatives considered
