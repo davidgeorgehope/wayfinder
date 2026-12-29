@@ -58,7 +58,33 @@ jobs:
             -scheme Wayfinder \
             -destination 'platform=macOS' \
             -derivedDataPath DerivedData \
+            CODE_SIGN_STYLE=Manual \
             CODE_SIGN_IDENTITY="-" \
             CODE_SIGNING_ALLOWED=YES \
             CODE_SIGNING_REQUIRED=YES \
+            DEVELOPMENT_TEAM="" \
             ENABLE_HARDENED_RUNTIME=NO
+
+      - name: Check Release source entitlements
+        run: |
+          python3 scripts/check_release_entitlements.py \
+            --source WayfinderApp/WayfinderApp.entitlements
+
+      - name: Build Release and check signed entitlements
+        run: |
+          set -euo pipefail
+          xcodebuild build \
+            -project Wayfinder.xcodeproj \
+            -scheme Wayfinder \
+            -configuration Release \
+            -destination 'platform=macOS' \
+            -derivedDataPath DerivedData \
+            CODE_SIGN_STYLE=Manual \
+            CODE_SIGN_IDENTITY="-" \
+            CODE_SIGNING_ALLOWED=YES \
+            CODE_SIGNING_REQUIRED=YES \
+            DEVELOPMENT_TEAM="" \
+            ENABLE_HARDENED_RUNTIME=YES \
+            CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO
+          python3 scripts/check_release_entitlements.py \
+            --app DerivedData/Build/Products/Release/Wayfinder.app

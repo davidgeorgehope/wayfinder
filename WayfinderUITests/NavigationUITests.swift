@@ -475,6 +475,7 @@ final class GrantAccessUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 8))
         XCTAssertTrue(app.buttons["grant.access"].waitForExistence(timeout: 8))
+        XCTAssertEqual(app.buttons["grant.access"].label, "Grant access to your Home folder")
         XCTAssertTrue(app.buttons["toolbar.home"].exists)
         app.terminate()
     }

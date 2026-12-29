@@ -5,6 +5,7 @@ final class GrantAccessView: NSView {
 
     private let titleLabel = NSTextField(labelWithString: "")
     private let messageLabel = NSTextField(wrappingLabelWithString: "")
+    private let button = NSButton(title: "Grant Folder Access…", target: nil, action: nil)
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -16,12 +17,14 @@ final class GrantAccessView: NSView {
         messageLabel.font = .systemFont(ofSize: 13)
         messageLabel.textColor = .secondaryLabelColor
         messageLabel.alignment = .center
-        messageLabel.maximumNumberOfLines = 3
+        messageLabel.maximumNumberOfLines = 4
+        messageLabel.setAccessibilityIdentifier("grant.message")
 
-        let button = NSButton(title: "Grant Folder Access…", target: self, action: #selector(grantClicked))
         button.bezelStyle = .rounded
         button.controlSize = .large
         button.font = .systemFont(ofSize: 13, weight: .semibold)
+        button.target = self
+        button.action = #selector(grantClicked)
         button.setAccessibilityIdentifier("grant.access")
         button.setAccessibilityLabel("Grant Folder Access…")
 
@@ -39,6 +42,7 @@ final class GrantAccessView: NSView {
             stack.leadingAnchor.constraint(greaterThanOrEqualTo: leadingAnchor, constant: 24),
             stack.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -24)
         ])
+        setAccessibilityIdentifier("grant.view")
     }
 
     @available(*, unavailable)
@@ -46,9 +50,11 @@ final class GrantAccessView: NSView {
         fatalError("init(coder:) is not used")
     }
 
-    func configure(title: String, message: String) {
+    func configure(title: String, message: String, buttonTitle: String = "Grant Folder Access…") {
         titleLabel.stringValue = title
         messageLabel.stringValue = message
+        button.title = buttonTitle
+        button.setAccessibilityLabel(buttonTitle)
     }
 
     @objc private func grantClicked() {

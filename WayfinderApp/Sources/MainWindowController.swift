@@ -121,6 +121,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
             name: .wayfinderViewSettingsChanged,
             object: nil
         )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(folderAccessChanged),
+            name: .wayfinderFolderAccessChanged,
+            object: nil
+        )
     }
 
     @available(*, unavailable)
@@ -688,8 +694,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
             window?.representedURL = nil
             let title = grantTitle(for: url)
             let message = grantMessage(for: url)
-            fileList.showGrant(title: title, message: message)
-            sunburst.showGrant(title: title, message: message)
+            let buttonTitle = grantButtonTitle(for: url)
+            fileList.showGrant(title: title, message: message, buttonTitle: buttonTitle)
+            sunburst.showGrant(title: title, message: message, buttonTitle: buttonTitle)
             return
         }
 
@@ -785,8 +792,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
     private func present(_ error: Error, for url: URL) {
         if let accessError = error as? FileAccessError, case .needsGrant = accessError {
             window?.representedURL = nil
-            fileList.showGrant(title: grantTitle(for: url), message: grantMessage(for: url))
-            sunburst.showGrant(title: grantTitle(for: url), message: grantMessage(for: url))
+            fileList.showGrant(title: grantTitle(for: url), message: grantMessage(for: url), buttonTitle: grantButtonTitle(for: url))
+            sunburst.showGrant(title: grantTitle(for: url), message: grantMessage(for: url), buttonTitle: grantButtonTitle(for: url))
             return
         }
         let name = locationName(for: url)
@@ -852,38 +859,26 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
 
     private func requestGrant() {
         let pending = history.current.url
-        let realHomeURL = homeURL
-        let openPanel = NSOpenPanel()
-        openPanel.canChooseFiles = false
-        openPanel.canChooseDirectories = true
-        openPanel.canCreateDirectories = false
-        openPanel.allowsMultipleSelection = false
-        openPanel.prompt = "Grant Access"
-        openPanel.message = "Wayfinder will remember access to this folder."
-        if pending.representsSameLocation(as: realHomeURL) {
-            openPanel.directoryURL = realHomeURL
-        } else {
-            openPanel.directoryURL = pending
-        }
-        guard let window else { return }
-        openPanel.beginSheetModal(for: window) { [weak self] response in
-            let picked = openPanel.url
-            DispatchQueue.main.async {
-                guard let self, response == .OK, let picked else { return }
-                do {
-                    try self.fileAccess.grant(picked)
-                    if PathCoverage.covers(root: picked, candidate: pending) {
-                        if pending.representsSameLocation(as: self.history.current.url) {
-                            self.reloadCurrent()
-                        } else {
-                            self.openFolder(pending)
-                        }
+        let directory = HomeFolderOnboarding.openPanelDirectory(pending: pending, home: homeURL)
+        let message = pending.representsSameLocation(as: homeURL)
+            ? FolderAccessPanel.homeMessage()
+            : FolderAccessPanel.folderMessage()
+        FolderAccessPanel.present(from: window, directory: directory, message: message) { [weak self] picked in
+            guard let self, let picked else { return }
+            do {
+                try self.fileAccess.grant(picked)
+                NotificationCenter.default.post(name: .wayfinderFolderAccessChanged, object: self.fileAccess)
+                if PathCoverage.covers(root: picked, candidate: pending) {
+                    if pending.representsSameLocation(as: self.history.current.url) {
+                        self.reloadCurrent()
                     } else {
-                        self.openFolder(picked)
+                        self.openFolder(pending)
                     }
-                } catch {
-                    self.fileList.showFailure(error.localizedDescription)
+                } else {
+                    self.openFolder(picked)
                 }
+            } catch {
+                self.fileList.showFailure(error.localizedDescription)
             }
         }
     }
@@ -1018,7 +1013,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
         browser.show(mode)
         if mode == .disk {
             if fileAccess.accessStatus(for: history.current.url) == .needsGrant {
-                sunburst.showGrant(title: grantTitle(for: history.current.url), message: grantMessage(for: history.current.url))
+                sunburst.showGrant(
+                    title: grantTitle(for: history.current.url),
+                    message: grantMessage(for: history.current.url),
+                    buttonTitle: grantButtonTitle(for: history.current.url)
+                )
             } else {
                 diskTransition = .instant
                 startDiskScan()
@@ -1036,7 +1035,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
         diskTransition = .jump
         forceDiskScan = false
         guard fileAccess.accessStatus(for: url) == .granted else {
-            sunburst.showGrant(title: grantTitle(for: url), message: grantMessage(for: url))
+            sunburst.showGrant(title: grantTitle(for: url), message: grantMessage(for: url), buttonTitle: grantButtonTitle(for: url))
             return
         }
         if !force, let cached = diskScanner.instantSnapshot(for: url) {
@@ -1158,6 +1157,15 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
         return "Wayfinder needs permission to read this folder. Access stays on this Mac."
     }
 
+    private func grantButtonTitle(for url: URL) -> String {
+        HomeFolderOnboarding.grantButtonTitle(for: url, home: homeURL)
+    }
+
+    func reloadAfterFolderAccessChange() {
+        refreshSidebar()
+        loadCurrent(restore: history.current)
+    }
+
     @objc private func volumeWillUnmount(_ notification: Notification) {
         handleVolumeDisappearance(notification)
     }
@@ -1234,6 +1242,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
         }
         capturePresentation()
         applySort(restore: history.current)
+    }
+
+    @objc private func folderAccessChanged() {
+        reloadAfterFolderAccessChange()
     }
 
     private var canMutateCurrentFolder: Bool {

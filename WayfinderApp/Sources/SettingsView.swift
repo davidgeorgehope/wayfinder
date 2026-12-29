@@ -116,11 +116,77 @@ final class SettingsModel: ObservableObject {
     }
 }
 
+final class FolderAccessSettingsModel: ObservableObject {
+    @Published var locations: [URL] = []
+    private let fileAccess: FileAccess
+    private let homeURL: URL
+    private var observer: NSObjectProtocol?
+
+    init(fileAccess: FileAccess, homeURL: URL) {
+        self.fileAccess = fileAccess
+        self.homeURL = homeURL
+        reload()
+        observer = NotificationCenter.default.addObserver(
+            forName: .wayfinderFolderAccessChanged,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.reload()
+        }
+    }
+
+    deinit {
+        if let observer {
+            NotificationCenter.default.removeObserver(observer)
+        }
+    }
+
+    func reload() {
+        locations = fileAccess.grantedLocations()
+    }
+
+    func revoke(_ url: URL) {
+        fileAccess.revoke(url)
+        reload()
+        NotificationCenter.default.post(name: .wayfinderFolderAccessChanged, object: fileAccess)
+    }
+
+    func grantAnotherFolder() {
+        let directory = HomeFolderOnboarding.needsHomeGrant(access: fileAccess, home: homeURL)
+            ? HomeFolderOnboarding.openPanelDirectory(forHome: homeURL)
+            : homeURL
+        let window = NSApp.windows.first { $0.title == "Settings" } ?? NSApp.keyWindow
+        FolderAccessPanel.present(
+            from: window,
+            directory: directory,
+            message: FolderAccessPanel.folderMessage()
+        ) { [weak self] picked in
+            guard let self, let picked else { return }
+            do {
+                try self.fileAccess.grant(picked)
+                self.reload()
+                NotificationCenter.default.post(name: .wayfinderFolderAccessChanged, object: self.fileAccess)
+            } catch {
+                FileOperationAlert.message("Couldn't save folder access.", informative: error.localizedDescription)
+            }
+        }
+    }
+
+    func displayName(for url: URL) -> String {
+        if url.representsSameLocation(as: homeURL) {
+            return "Home — \(url.path)"
+        }
+        return url.path
+    }
+}
+
 struct SettingsView: View {
     @StateObject private var model: SettingsModel
+    @StateObject private var accessModel: FolderAccessSettingsModel
 
-    init(store: ViewSettingsStore, shortcuts: NavigationShortcutStore) {
+    init(store: ViewSettingsStore, shortcuts: NavigationShortcutStore, fileAccess: FileAccess, homeURL: URL) {
         _model = StateObject(wrappedValue: SettingsModel(store: store, shortcuts: shortcuts))
+        _accessModel = StateObject(wrappedValue: FolderAccessSettingsModel(fileAccess: fileAccess, homeURL: homeURL))
     }
 
     var body: some View {
@@ -176,11 +242,46 @@ struct SettingsView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             .accessibilityIdentifier("settings.shortcuts")
+
+            Section {
+                if accessModel.locations.isEmpty {
+                    Text("No folders granted yet. Grant Home to open Desktop, Documents, and Downloads.")
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("settings.folderAccess.empty")
+                } else {
+                    ForEach(accessModel.locations, id: \.path) { url in
+                        HStack(alignment: .firstTextBaseline) {
+                            Text(accessModel.displayName(for: url))
+                                .lineLimit(2)
+                                .accessibilityIdentifier("settings.folderAccess.location")
+                            Spacer()
+                            Button("Revoke") {
+                                accessModel.revoke(url)
+                            }
+                            .accessibilityIdentifier("settings.folderAccess.revoke")
+                        }
+                    }
+                }
+                Button("Grant Another Folder…") {
+                    accessModel.grantAnotherFolder()
+                }
+                .accessibilityIdentifier("settings.folderAccess.grantAnother")
+            } header: {
+                Text("Folder Access")
+                    .accessibilityIdentifier("settings.folderAccess")
+            } footer: {
+                Text("Wayfinder can only open folders you grant. Revoking a folder takes effect immediately.")
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .formStyle(.grouped)
         .padding(20)
-        .frame(width: 460, height: 620)
-        .onAppear { model.reload() }
+        .frame(width: 460, height: 680)
+        .onAppear {
+            model.reload()
+            accessModel.reload()
+        }
         .onDisappear { model.stopRecording() }
         .accessibilityIdentifier("settings.form")
     }

@@ -204,8 +204,8 @@ final class SunburstViewController: NSViewController {
         return rootURL.representsSameLocation(as: url)
     }
 
-    func showGrant(title: String, message: String) {
-        grantView.configure(title: title, message: message)
+    func showGrant(title: String, message: String, buttonTitle: String = "Grant Folder Access…") {
+        grantView.configure(title: title, message: message, buttonTitle: buttonTitle)
         grantView.isHidden = false
         locationStatus.isHidden = true
         failureLabel.isHidden = true
