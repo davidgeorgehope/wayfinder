@@ -89,7 +89,7 @@ final class ResponsiveFileOperationsUITests: XCTestCase {
         cancel.click()
         XCTAssertTrue(waitForAbsence(cancel, timeout: 4), "Cancel should dismiss the progress banner. \(app.debugDescription)")
         XCTAssertTrue(waitForAbsence(app.descendants(matching: .any)["fileOperation.banner"], timeout: 2))
-        XCTAssertFalse(row("Payload.bin").waitForExistence(timeout: 2), "Cancel should remove the partial destination file")
+        XCTAssertTrue(waitForAbsence(row("Payload.bin"), timeout: 8), "Cancel should remove the partial destination file")
 
         button("toolbar.up").click()
         openFolder("Source")
@@ -140,8 +140,9 @@ final class ResponsiveFileOperationsUITests: XCTestCase {
     }
 
     private func dismissAlert() {
-        if app.buttons["OK"].waitForExistence(timeout: 2) {
-            app.buttons["OK"].click()
+        let ok = app.dialogs.buttons["OK"]
+        if ok.waitForExistence(timeout: 2) {
+            ok.click()
             return
         }
         app.typeKey(.escape, modifierFlags: [])

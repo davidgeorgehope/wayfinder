@@ -1506,6 +1506,15 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
 
     private func commitRename(_ item: DirectoryItem, to name: String) {
         guard !fileOperationInFlight else { return }
+        if window?.undoManager?.isUndoing == true || window?.undoManager?.isRedoing == true {
+            let undoneURL = item.url.deletingLastPathComponent().appendingPathComponent(name)
+            registerUndoInverse("Rename") { target in
+                target.commitRename(
+                    DirectoryItem(url: undoneURL, name: name, isDirectory: item.isDirectory, kind: item.kind),
+                    to: item.name
+                )
+            }
+        }
         runFileOperation(accessing: [item.url], showsProgress: false) {
             try await self.fileOperations.rename(
                 item.url,
@@ -1513,13 +1522,14 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
                 cancellation: self.fileOperationCancellation
             )
         } onSuccess: { renamed in
-            self.window?.undoManager?.registerUndo(withTarget: self) { target in
-                target.commitRename(
-                    DirectoryItem(url: renamed, name: name, isDirectory: item.isDirectory, kind: item.kind),
-                    to: item.name
-                )
+            if self.window?.undoManager?.isUndoing != true, self.window?.undoManager?.isRedoing != true {
+                self.registerUndoInverse("Rename") { target in
+                    target.commitRename(
+                        DirectoryItem(url: renamed, name: name, isDirectory: item.isDirectory, kind: item.kind),
+                        to: item.name
+                    )
+                }
             }
-            self.window?.undoManager?.setActionName("Rename")
             self.fileList.applyCommittedRename(from: item.url, to: renamed)
             self.reloadAfterMutation(select: [renamed])
         } onFailure: { error in
@@ -1539,10 +1549,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
         runFileOperation(accessing: urls, showsProgress: urls.count > 1) {
             try await self.fileOperations.trash(urls, cancellation: self.fileOperationCancellation)
         } onSuccess: { records in
-            self.window?.undoManager?.registerUndo(withTarget: self) { target in
+            self.registerUndoInverse("Move to Trash") { target in
                 target.restoreTrash(records)
             }
-            self.window?.undoManager?.setActionName("Move to Trash")
             for url in urls {
                 self.diskScanner.invalidate(url.deletingLastPathComponent())
             }
@@ -1558,14 +1567,15 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
 
     private func restoreTrash(_ records: [TrashRecord]) {
         guard !fileOperationInFlight else { return }
+        // Register redo while NSUndoManager is still inside undo(). A later
+        // registration would land on the undo stack and Redo would do nothing.
+        registerUndoInverse("Move to Trash") { target in
+            target.moveToTrash(records.map(\.originalURL))
+        }
         let urls = records.compactMap(\.trashedURL) + records.map(\.originalURL)
         runFileOperation(accessing: urls, showsProgress: false) {
             try await self.fileOperations.restore(records, cancellation: self.fileOperationCancellation)
         } onSuccess: { _ in
-            self.window?.undoManager?.registerUndo(withTarget: self) { target in
-                target.moveToTrash(records.map(\.originalURL))
-            }
-            self.window?.undoManager?.setActionName("Move to Trash")
             self.reloadAfterMutation(select: records.map(\.originalURL))
         }
     }
@@ -1630,14 +1640,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
 
     private func undoTransfer(_ results: [TransferItemResult]) {
         guard !fileOperationInFlight else { return }
+        registerUndoInverse(results.first?.mode == .copy ? "Copy" : "Move") { target in
+            target.redoTransfer(results)
+        }
         let urls = results.flatMap { [$0.source, $0.destination] }
         runFileOperation(accessing: urls, showsProgress: true) {
             try await self.fileOperations.undoTransfer(results, cancellation: self.fileOperationCancellation)
         } onSuccess: { _ in
-            self.window?.undoManager?.registerUndo(withTarget: self) { target in
-                target.redoTransfer(results)
-            }
-            self.window?.undoManager?.setActionName(results.first?.mode == .copy ? "Copy" : "Move")
             self.reloadAfterMutation(select: results.map(\.source))
         }
     }
@@ -1665,41 +1674,45 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
     }
 
     private func registerCreatedUndo(_ urls: [URL], name: String) {
-        window?.undoManager?.registerUndo(withTarget: self) { target in
+        registerUndoInverse(name) { target in
             target.undoCreated(urls, name: name)
         }
-        window?.undoManager?.setActionName(name)
     }
 
     private func registerDuplicateUndo(originals: [URL], copies: [URL]) {
-        window?.undoManager?.registerUndo(withTarget: self) { target in
+        registerUndoInverse("Duplicate") { target in
             target.undoDuplicate(originals: originals, copies: copies)
         }
-        window?.undoManager?.setActionName("Duplicate")
+    }
+
+    /// NSUndoManager treats `registerUndo` during `undo()` as Redo. Registering
+    /// after the async filesystem work finishes is too late: the inverse lands
+    /// on the undo stack and Redo does nothing.
+    private func registerUndoInverse(_ name: String, _ handler: @escaping (MainWindowController) -> Void) {
+        window?.undoManager?.registerUndo(withTarget: self, handler: handler)
+        window?.undoManager?.setActionName(name)
     }
 
     private func undoCreated(_ urls: [URL], name: String) {
         guard !fileOperationInFlight else { return }
+        registerUndoInverse(name) { target in
+            target.redoCreated(urls, name: name)
+        }
         runFileOperation(accessing: urls, showsProgress: false) {
             try await self.fileOperations.removeCreated(urls, cancellation: self.fileOperationCancellation)
         } onSuccess: { _ in
-            self.window?.undoManager?.registerUndo(withTarget: self) { target in
-                target.redoCreated(urls, name: name)
-            }
-            self.window?.undoManager?.setActionName(name)
             self.reloadAfterMutation(select: [])
         }
     }
 
     private func undoDuplicate(originals: [URL], copies: [URL]) {
         guard !fileOperationInFlight else { return }
+        registerUndoInverse("Duplicate") { target in
+            target.redoDuplicate(originals: originals)
+        }
         runFileOperation(accessing: copies, showsProgress: false) {
             try await self.fileOperations.removeCreated(copies, cancellation: self.fileOperationCancellation)
         } onSuccess: { _ in
-            self.window?.undoManager?.registerUndo(withTarget: self) { target in
-                target.redoDuplicate(originals: originals)
-            }
-            self.window?.undoManager?.setActionName("Duplicate")
             self.reloadAfterMutation(select: originals)
         }
     }

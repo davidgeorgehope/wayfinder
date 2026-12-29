@@ -29,13 +29,13 @@ enum DemoFixture {
             try Data("row".utf8).write(to: scroll.appendingPathComponent(name))
         }
         // Keep Documents large enough that the Home sunburst still labels that wedge
-        // after ScrollLab adds many small files.
-        try Data(repeating: 0x61, count: 8_192).write(to: documents.appendingPathComponent("Notes.txt"))
+        // after ScrollLab and CopyLab add other files.
+        try Data(repeating: 0x61, count: 8_000_000).write(to: documents.appendingPathComponent("Notes.txt"))
         try Data("zip".utf8).write(to: root.appendingPathComponent("Downloads/Archive.zip"))
         let copyLab = root.appendingPathComponent("CopyLab", isDirectory: true)
         try FileManager.default.createDirectory(at: copyLab.appendingPathComponent("Source"), withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: copyLab.appendingPathComponent("Destination"), withIntermediateDirectories: true)
-        try Data(repeating: 0x70, count: 4_000_000).write(to: copyLab.appendingPathComponent("Source/Payload.bin"))
+        try Data(repeating: 0x70, count: 1_200_000).write(to: copyLab.appendingPathComponent("Source/Payload.bin"))
         return root
     }
 }
@@ -91,7 +91,7 @@ final class UITestFileOperations: FileOperating {
         }
         if arguments.contains("--slow-chunk-copy") {
             let operations = FileOperations()
-            operations.copyChunkDelay = 0.08
+            operations.copyChunkDelay = 0.12
             return operations
         }
         if arguments.contains("--file-operation-permission-denied") {

@@ -305,8 +305,9 @@ final class FileOperationsUITests: XCTestCase {
     }
 
     private func dismissAlert() {
-        if app.buttons["OK"].waitForExistence(timeout: 2) {
-            app.buttons["OK"].click()
+        let ok = app.dialogs.buttons["OK"]
+        if ok.waitForExistence(timeout: 2) {
+            ok.click()
             return
         }
         app.typeKey(.escape, modifierFlags: [])
