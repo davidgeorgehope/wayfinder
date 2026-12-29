@@ -19,7 +19,8 @@ public enum PathSubmission {
         let url = resolved.canonicalForNavigation
         if access == .needsGrant {
             if fileExists && !folderExists {
-                return .requestGrant(url.deletingLastPathComponent().canonicalForNavigation)
+                let parent = url.deletingLastPathComponent().path
+                return .requestGrant(URL(fileURLWithPath: parent).canonicalForNavigation)
             }
             return .requestGrant(url)
         }

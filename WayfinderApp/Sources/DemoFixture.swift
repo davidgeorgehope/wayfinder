@@ -28,7 +28,9 @@ enum DemoFixture {
             let name = String(format: "Item-%02d.txt", index)
             try Data("row".utf8).write(to: scroll.appendingPathComponent(name))
         }
-        try Data("notes".utf8).write(to: documents.appendingPathComponent("Notes.txt"))
+        // Keep Documents large enough that the Home sunburst still labels that wedge
+        // after ScrollLab adds many small files.
+        try Data(repeating: 0x61, count: 8_192).write(to: documents.appendingPathComponent("Notes.txt"))
         try Data("zip".utf8).write(to: root.appendingPathComponent("Downloads/Archive.zip"))
         return root
     }

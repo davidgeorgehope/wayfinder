@@ -243,11 +243,6 @@ final class FileOperationsUITests: XCTestCase {
 
     private func rightClickEmptyListArea() {
         let table = app.tables["fileList"]
-        let last = row("Downloads")
-        if last.exists {
-            last.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 3.5)).rightClick()
-            return
-        }
         table.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.92)).rightClick()
     }
 

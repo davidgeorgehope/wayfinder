@@ -324,6 +324,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
         monitors.removeAll()
         NSWorkspace.shared.notificationCenter.removeObserver(self)
         NotificationCenter.default.removeObserver(self)
+        DistributedNotificationCenter.default().removeObserver(window as Any)
         onClose?()
     }
 
@@ -455,6 +456,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
         if let wayfinderWindow = window as? WayfinderWindow {
             wayfinderWindow.onSideBack = { [weak self] in self?.goBack(nil) }
             wayfinderWindow.onSideForward = { [weak self] in self?.goForward(nil) }
+            wayfinderWindow.installUITestSideButtonMonitor()
         }
     }
 

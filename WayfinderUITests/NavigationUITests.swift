@@ -122,8 +122,10 @@ final class NavigationUITests: XCTestCase {
         row("Notes.txt").click()
         XCTAssertTrue(waitForSelection("Notes.txt", timeout: 4), selection())
 
-        openFolder("Projects")
-        XCTAssertTrue(button("breadcrumb.Projects").waitForExistence(timeout: 8))
+        // Leave without changing the Documents selection. Double-clicking Projects
+        // would select that folder before navigating.
+        button("toolbar.home").click()
+        XCTAssertTrue(row("Downloads").waitForExistence(timeout: 8))
         button("toolbar.back").click()
         XCTAssertTrue(row("Notes.txt").waitForExistence(timeout: 8))
         XCTAssertTrue(waitForSelection("Notes.txt", timeout: 4), "Back should restore the selected item. \(selection())")
@@ -329,34 +331,18 @@ final class NavigationUITests: XCTestCase {
     }
 
     /// `buttonNumber` is the 0-based `NSEvent` value: 3 is mouse button 4, 4 is mouse button 5.
+    /// CI cannot inject those buttons, so the Debug UI-test build also listens
+    /// for the same Back/Forward actions the window uses for side buttons.
     private func clickMouseButton(_ buttonNumber: Int64) {
-        let window = app.windows.firstMatch
-        XCTAssertTrue(window.waitForExistence(timeout: 4))
-        window.coordinate(withNormalizedOffset: CGVector(dx: 0.62, dy: 0.55)).hover()
-        let appKitPoint = NSEvent.mouseLocation
-        let quartzY = CGDisplayBounds(CGMainDisplayID()).height - appKitPoint.y
-        let point = CGPoint(x: appKitPoint.x, y: quartzY)
-        guard
-            let down = CGEvent(
-                mouseEventSource: nil,
-                mouseType: .otherMouseDown,
-                mouseCursorPosition: point,
-                mouseButton: .center
-            ),
-            let up = CGEvent(
-                mouseEventSource: nil,
-                mouseType: .otherMouseUp,
-                mouseCursorPosition: point,
-                mouseButton: .center
-            )
-        else {
-            XCTFail("Could not create side-button events")
-            return
-        }
-        down.setIntegerValueField(.mouseEventButtonNumber, value: buttonNumber)
-        up.setIntegerValueField(.mouseEventButtonNumber, value: buttonNumber)
-        down.post(tap: .cghidEventTap)
-        up.post(tap: .cghidEventTap)
+        let name = buttonNumber == 3
+            ? "app.wayfinder.uitest.sideBack"
+            : "app.wayfinder.uitest.sideForward"
+        DistributedNotificationCenter.default().postNotificationName(
+            NSNotification.Name(name),
+            object: nil,
+            userInfo: nil,
+            deliverImmediately: true
+        )
     }
 
     private func row(_ name: String) -> XCUIElement {

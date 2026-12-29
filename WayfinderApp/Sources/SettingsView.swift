@@ -241,7 +241,6 @@ struct SettingsView: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            .accessibilityIdentifier("settings.shortcuts")
 
             Section {
                 if accessModel.locations.isEmpty {
