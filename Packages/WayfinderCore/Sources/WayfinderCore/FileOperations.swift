@@ -106,6 +106,10 @@ public final class FileOperations: FileOperating {
     private let volumeIdentifier: VolumeIdentifier
     private let copyVerifier: CopyVerifier?
     public var context = FileOperationContext()
+    /// Test hook so a cancel can land between chunks. Production leaves this at 0.
+    public var copyChunkDelay: TimeInterval = 0
+    /// Destination items created by the current copy, duplicate, or cross-volume move.
+    private var createdDestinations: [(source: URL, destination: URL)] = []
 
     public init(
         fileManager: FileManager = .default,
@@ -277,11 +281,12 @@ public final class FileOperations: FileOperating {
     }
 
     public func duplicate(_ items: [URL]) throws -> [URL] {
+        createdDestinations.removeAll()
         var created: [URL] = []
         let totalBytes = items.reduce(Int64(0)) { $0 + byteSize(of: $1) }
         var completedBytes: Int64 = 0
         for (index, item) in items.enumerated() {
-            try context.throwIfCancelled()
+            try throwIfCancelledCleaningUp()
             try prepare(item)
             guard fileManager.fileExists(atPath: item.path) else {
                 throw missingItem(item)
@@ -302,6 +307,7 @@ public final class FileOperations: FileOperating {
                 completedItems: index,
                 totalItems: items.count
             )
+            rememberCreated(source: item, destination: destination)
             do {
                 try copyItem(
                     at: item,
@@ -312,12 +318,13 @@ public final class FileOperations: FileOperating {
                     totalItems: items.count
                 )
             } catch {
-                try? fileManager.removeItem(at: destination)
+                cleanupCreatedDestinations()
                 throw Self.mapError(error, url: item)
             }
             names.insert(name)
             created.append(destination)
         }
+        try throwIfCancelledCleaningUp()
         reportProgress(
             currentName: items.last?.lastPathComponent ?? "",
             completedBytes: totalBytes,
@@ -398,6 +405,7 @@ public final class FileOperations: FileOperating {
         mode: TransferMode,
         resolveConflict: (NameConflict) -> ConflictResolution
     ) throws -> TransferOutcome {
+        createdDestinations.removeAll()
         try prepare(destination)
         try ensureDirectory(destination)
         var completed: [TransferItemResult] = []
@@ -406,7 +414,7 @@ public final class FileOperations: FileOperating {
         var completedBytes: Int64 = 0
 
         for (index, item) in items.enumerated() {
-            try context.throwIfCancelled()
+            try throwIfCancelledCleaningUp()
             try prepare(item)
             guard fileManager.fileExists(atPath: item.path) else {
                 throw missingItem(item)
@@ -466,6 +474,7 @@ public final class FileOperations: FileOperating {
                 totalItems: items.count
             )
 
+            rememberCreated(source: item, destination: target)
             do {
                 switch effectiveMode {
                 case .copy:
@@ -487,9 +496,11 @@ public final class FileOperations: FileOperating {
                         totalItems: items.count
                     )
                 }
-            } catch let error as FileOperationError {
-                throw error
             } catch {
+                cleanupCreatedDestinations()
+                if let operation = error as? FileOperationError {
+                    throw operation
+                }
                 throw Self.mapError(error, url: item)
             }
             names.insert(targetName)
@@ -497,6 +508,7 @@ public final class FileOperations: FileOperating {
                 TransferItemResult(source: item, destination: target, mode: effectiveMode, replaced: replaced)
             )
         }
+        try throwIfCancelledCleaningUp()
         reportProgress(
             currentName: items.last?.lastPathComponent ?? "",
             completedBytes: totalBytes,
@@ -563,9 +575,32 @@ public final class FileOperations: FileOperating {
         }
     }
 
+    private func rememberCreated(source: URL, destination: URL) {
+        createdDestinations.append((source, destination))
+    }
+
+    /// Removes destination items this operation created when the source is still
+    /// there. A finished same-volume move has already taken the source away, so
+    /// that destination stays. Pre-existing files are never recorded here.
+    private func cleanupCreatedDestinations() {
+        for pair in createdDestinations.reversed() {
+            guard fileManager.fileExists(atPath: pair.source.path) else { continue }
+            guard fileManager.fileExists(atPath: pair.destination.path) else { continue }
+            try? fileManager.removeItem(at: pair.destination)
+        }
+        createdDestinations.removeAll()
+    }
+
+    private func throwIfCancelledCleaningUp() throws {
+        if context.cancellation.isCancelled {
+            cleanupCreatedDestinations()
+            throw FileOperationError.cancelled
+        }
+    }
+
     private func prepare(_ url: URL) throws {
         FileOperationThreadGuard.check(operation: "FileOperations")
-        try context.throwIfCancelled()
+        try throwIfCancelledCleaningUp()
         if VolumePath.isExternal(url), let root = VolumePath.externalRoot(forPath: url.standardizedFileURL.path),
            !fileManager.fileExists(atPath: root) {
             throw FileOperationError.volumeGone(url)
@@ -658,7 +693,7 @@ public final class FileOperations: FileOperating {
         completedItems: Int,
         totalItems: Int
     ) throws {
-        try context.throwIfCancelled()
+        try throwIfCancelledCleaningUp()
         FileOperationThreadGuard.check(operation: "copyItem")
         if isSymbolicLink(source) {
             let target = try fileManager.destinationOfSymbolicLink(atPath: source.path)
@@ -719,7 +754,11 @@ public final class FileOperations: FileOperating {
         let writer = try FileHandle(forWritingTo: destination)
         defer { try? writer.close() }
         while true {
-            try context.throwIfCancelled()
+            try throwIfCancelledCleaningUp()
+            if copyChunkDelay > 0 {
+                Thread.sleep(forTimeInterval: copyChunkDelay)
+                try throwIfCancelledCleaningUp()
+            }
             let chunk = reader.readData(ofLength: 256 * 1024)
             if chunk.isEmpty { break }
             writer.write(chunk)

@@ -138,7 +138,8 @@ public final class ResponsiveFileOperations: @unchecked Sendable {
             return try await executor.perform(
                 volumeKey: VolumePath.isolationKey(for: url),
                 timeout: nil,
-                cancellation: cancellation
+                cancellation: cancellation,
+                abandonOnCancel: false
             ) {
                 try FileOperationThreadGuard.withBackgroundWorker {
                     FileOperationThreadGuard.check(operation: verb)

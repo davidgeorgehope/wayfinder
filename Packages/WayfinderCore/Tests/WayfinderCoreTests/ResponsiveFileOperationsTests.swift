@@ -229,6 +229,116 @@ final class ResponsiveFileOperationsTests: XCTestCase {
         }
     }
 
+    func testCancelledCopyRemovesPartialDestinationAndKeepsSource() async throws {
+        let sourceDir = root.appendingPathComponent("Source", isDirectory: true)
+        let destination = root.appendingPathComponent("Destination", isDirectory: true)
+        try FileManager.default.createDirectory(at: sourceDir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
+        let source = sourceDir.appendingPathComponent("Payload.bin")
+        try Data(repeating: 0x5a, count: 2_000_000).write(to: source)
+        let preexisting = destination.appendingPathComponent("Keep.txt")
+        try Data("keep".utf8).write(to: preexisting)
+
+        let backend = FileOperations()
+        backend.copyChunkDelay = 0.03
+        let operations = ResponsiveFileOperations(backend: backend, executor: FileIOExecutor())
+        let cancellation = IOCancellation()
+        let destFile = destination.appendingPathComponent("Payload.bin")
+        let finished = expectation(description: "copy ends")
+        var caught: Error?
+        Task {
+            do {
+                _ = try await operations.transfer(
+                    [source],
+                    into: destination,
+                    mode: .copy,
+                    cancellation: cancellation
+                ) { _ in .keepBoth }
+            } catch {
+                caught = error
+            }
+            finished.fulfill()
+        }
+
+        try await waitUntilExists(destFile)
+        cancellation.cancel()
+        await fulfillment(of: [finished], timeout: 4)
+        XCTAssertEqual(caught as? FileOperationError, .cancelled)
+        try await waitUntilMissing(destFile)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: source.path), "Cancel must leave the source intact")
+        XCTAssertEqual(try String(contentsOf: preexisting, encoding: .utf8), "keep")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: destFile.path), "Cancel must remove the partial copy")
+    }
+
+    func testCancelledDuplicateRemovesTheCopyAndKeepsTheOriginal() async throws {
+        let notes = root.appendingPathComponent("Notes.txt")
+        try Data(repeating: 0x5a, count: 2_000_000).write(to: notes)
+        let backend = FileOperations()
+        backend.copyChunkDelay = 0.03
+        let operations = ResponsiveFileOperations(backend: backend, executor: FileIOExecutor())
+        let cancellation = IOCancellation()
+        let copy = root.appendingPathComponent("Notes copy.txt")
+        let finished = expectation(description: "duplicate ends")
+        var caught: Error?
+        Task {
+            do {
+                _ = try await operations.duplicate([notes], cancellation: cancellation)
+            } catch {
+                caught = error
+            }
+            finished.fulfill()
+        }
+
+        try await waitUntilExists(copy)
+        cancellation.cancel()
+        await fulfillment(of: [finished], timeout: 4)
+        XCTAssertEqual(caught as? FileOperationError, .cancelled)
+        try await waitUntilMissing(copy)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: notes.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: copy.path), "Cancel must remove the partial duplicate")
+    }
+
+    func testCancelledMoveKeepsTheSourceAndRemovesThePartialDestination() async throws {
+        let sourceDir = root.appendingPathComponent("Source", isDirectory: true)
+        let destination = root.appendingPathComponent("Destination", isDirectory: true)
+        try FileManager.default.createDirectory(at: sourceDir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
+        let source = sourceDir.appendingPathComponent("Payload.bin")
+        try Data(repeating: 0x5a, count: 2_000_000).write(to: source)
+
+        let backend = FileOperations(volumeIdentifier: { url in
+            url.path.contains("/Destination") ? "dest-volume" : "source-volume"
+        })
+        backend.copyChunkDelay = 0.03
+        let operations = ResponsiveFileOperations(backend: backend, executor: FileIOExecutor())
+        let cancellation = IOCancellation()
+        let destFile = destination.appendingPathComponent("Payload.bin")
+        let finished = expectation(description: "move ends")
+        var caught: Error?
+        Task {
+            do {
+                _ = try await operations.transfer(
+                    [source],
+                    into: destination,
+                    mode: .move,
+                    cancellation: cancellation
+                ) { _ in .keepBoth }
+            } catch {
+                caught = error
+            }
+            finished.fulfill()
+        }
+
+        try await waitUntilExists(destFile)
+        cancellation.cancel()
+        await fulfillment(of: [finished], timeout: 4)
+        XCTAssertEqual(caught as? FileOperationError, .cancelled)
+        try await waitUntilMissing(destFile)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: source.path), "A cancelled move must keep the source")
+        XCTAssertEqual(try Data(contentsOf: source).count, 2_000_000)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: destFile.path), "Cancel must remove the partial move destination")
+    }
+
     func testUndoDuplicateAfterAsyncCopy() async throws {
         let notes = root.appendingPathComponent("Notes.txt")
         let operations = ResponsiveFileOperations(backend: FileOperations(), executor: FileIOExecutor())
@@ -237,5 +347,22 @@ final class ResponsiveFileOperationsTests: XCTestCase {
         try await operations.removeCreated(copies)
         XCTAssertFalse(FileManager.default.fileExists(atPath: copies[0].path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: notes.path))
+    }
+
+    private func waitUntilExists(_ url: URL, timeout: TimeInterval = 3) async throws {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if FileManager.default.fileExists(atPath: url.path) { return }
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTFail("\(url.lastPathComponent) did not appear")
+    }
+
+    private func waitUntilMissing(_ url: URL, timeout: TimeInterval = 3) async throws {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if !FileManager.default.fileExists(atPath: url.path) { return }
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
     }
 }

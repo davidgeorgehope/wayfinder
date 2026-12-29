@@ -71,6 +71,31 @@ final class ResponsiveFileOperationsUITests: XCTestCase {
         XCTAssertTrue(row("Notes.txt").waitForExistence(timeout: 8))
     }
 
+    func testCancelledCopyDismissesTheProgressBanner() {
+        launch(["--ui-testing", "--slow-chunk-copy"])
+        openFolder("CopyLab")
+        XCTAssertTrue(row("Source").waitForExistence(timeout: 8))
+        openFolder("Source")
+        XCTAssertTrue(row("Payload.bin").waitForExistence(timeout: 8))
+        row("Payload.bin").click()
+        app.typeKey("c", modifierFlags: .command)
+        button("toolbar.up").click()
+        XCTAssertTrue(row("Destination").waitForExistence(timeout: 8))
+        openFolder("Destination")
+        app.typeKey("v", modifierFlags: .command)
+
+        let cancel = app.buttons["fileOperation.cancel"]
+        XCTAssertTrue(cancel.waitForExistence(timeout: 6), "A long copy should show Cancel. \(app.debugDescription)")
+        cancel.click()
+        XCTAssertTrue(waitForAbsence(cancel, timeout: 4), "Cancel should dismiss the progress banner. \(app.debugDescription)")
+        XCTAssertTrue(waitForAbsence(app.descendants(matching: .any)["fileOperation.banner"], timeout: 2))
+        XCTAssertFalse(row("Payload.bin").waitForExistence(timeout: 2), "Cancel should remove the partial destination file")
+
+        button("toolbar.up").click()
+        openFolder("Source")
+        XCTAssertTrue(row("Payload.bin").waitForExistence(timeout: 8), "Cancel must leave the source file")
+    }
+
     func testHungPasteCanBeCancelledFromTheKeyboard() {
         launch(["--ui-testing", "--hang-file-operations"])
         openFolder("Documents")

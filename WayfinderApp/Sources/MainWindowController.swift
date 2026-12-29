@@ -1316,9 +1316,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
             try await self.fileOperations.duplicate(
                 items,
                 cancellation: self.fileOperationCancellation,
-                onProgress: { progress in
+                onProgress: { [weak self] progress in
                     DispatchQueue.main.async {
-                        self.fileList.showFileOperationProgress(progress)
+                        self?.showFileOperationProgressIfActive(progress)
                     }
                 }
             )
@@ -1595,9 +1595,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
                 into: destination,
                 mode: copy ? .copy : .move,
                 cancellation: self.fileOperationCancellation,
-                onProgress: { progress in
+                onProgress: { [weak self] progress in
                     DispatchQueue.main.async {
-                        self.fileList.showFileOperationProgress(progress)
+                        self?.showFileOperationProgressIfActive(progress)
                     }
                 }
             ) { conflict in
@@ -1720,9 +1720,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
             try await self.fileOperations.duplicate(
                 originals,
                 cancellation: self.fileOperationCancellation,
-                onProgress: { progress in
+                onProgress: { [weak self] progress in
                     DispatchQueue.main.async {
-                        self.fileList.showFileOperationProgress(progress)
+                        self?.showFileOperationProgressIfActive(progress)
                     }
                 }
             )
@@ -1809,6 +1809,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
     private func cancelFileOperation() {
         guard fileOperationInFlight else { return }
         fileOperationCancellation.cancel()
+        fileOperationProgressWork?.cancel()
+        fileOperationProgressWork = nil
+        fileList.hideFileOperationProgress()
     }
 
     private func runFileOperation<T>(
@@ -1861,6 +1864,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
                 }
             }
         }
+    }
+
+    private func showFileOperationProgressIfActive(_ progress: FileOperationProgress) {
+        guard fileOperationInFlight, !fileOperationCancellation.isCancelled else { return }
+        fileList.showFileOperationProgress(progress)
     }
 
     private func finishFileOperation() {
