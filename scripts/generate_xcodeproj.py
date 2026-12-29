@@ -420,11 +420,8 @@ def project_settings(config):
         "MACOSX_DEPLOYMENT_TARGET": "14.0",
         "SDKROOT": "macosx",
         "SWIFT_VERSION": "5.0",
-        "CODE_SIGN_STYLE": "Manual",
-        "CODE_SIGN_IDENTITY": '"-"',
         "CODE_SIGNING_REQUIRED": "YES",
         "CODE_SIGNING_ALLOWED": "YES",
-        "ENABLE_HARDENED_RUNTIME": "NO",
         "CLANG_ENABLE_MODULES": "YES",
         "ENABLE_USER_SCRIPT_SANDBOXING": "NO",
         "ALWAYS_SEARCH_USER_PATHS": "NO",
@@ -442,6 +439,9 @@ def project_settings(config):
         "SWIFT_OPTIMIZATION_LEVEL": '"-Onone"',
         "ENABLE_TESTABILITY": "YES",
         "ENABLE_NS_ASSERTIONS": "YES",
+        "CODE_SIGN_STYLE": "Manual",
+        "CODE_SIGN_IDENTITY": '"-"',
+        "ENABLE_HARDENED_RUNTIME": "NO",
     }
     if config == "Release":
         shared.update({
@@ -453,6 +453,11 @@ def project_settings(config):
             "SWIFT_COMPILATION_MODE": "wholemodule",
             "SWIFT_OPTIMIZATION_LEVEL": '"-O"',
             "ENABLE_NS_ASSERTIONS": "NO",
+            "CODE_SIGN_STYLE": "Automatic",
+            "CODE_SIGN_IDENTITY": '"Apple Development"',
+            "DEVELOPMENT_TEAM": "TEAMIDPLACEHOLDER",
+            "ENABLE_HARDENED_RUNTIME": "YES",
+            "CODE_SIGN_INJECT_BASE_ENTITLEMENTS": "NO",
         })
         shared.pop("SWIFT_ACTIVE_COMPILATION_CONDITIONS", None)
         shared.pop("ENABLE_TESTABILITY", None)

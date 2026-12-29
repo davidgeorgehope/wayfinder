@@ -61,11 +61,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc func showSettings(_ sender: Any?) {
         if settingsWindow == nil {
-            let host = NSHostingController(rootView: SettingsView(store: settings))
+            guard let fileAccess else { return }
+            let host = NSHostingController(rootView: SettingsView(store: settings, fileAccess: fileAccess, homeURL: homeURL))
             let window = NSWindow(contentViewController: host)
             window.title = "Settings"
             window.styleMask = [.titled, .closable]
-            window.setContentSize(NSSize(width: 480, height: 420))
+            window.setContentSize(NSSize(width: 500, height: 600))
             window.setAccessibilityIdentifier("settings.window")
             window.isReleasedWhenClosed = false
             settingsWindow = window

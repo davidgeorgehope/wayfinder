@@ -18,6 +18,7 @@
 		4B3380D4D0DB6E42EEB2B096 /* FileListTableView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8FF7FAA6898364490E077DB0 /* FileListTableView.swift */; };
 		5A9ACA1365FC5992A31F81E6 /* FileListViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = E63DA29A31A559C372495D3E /* FileListViewController.swift */; };
 		BDD1F7095E84B3E0481AAD9B /* FileOpening.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC568C6339C853CAD08D74FD /* FileOpening.swift */; };
+		B6EE5B3CFB4A23A28570CC50 /* FolderAccessPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1A8A00393AEF9F9EE6EB79F /* FolderAccessPanel.swift */; };
 		846882C1B0E4C0F20162F568 /* GrantAccessView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BAAD9BF0F797F8877AA4E625 /* GrantAccessView.swift */; };
 		79E19E6DF89A0BE9A35DC949 /* LaunchTimer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 35FA4CEF9FDE9755B03C0CF8 /* LaunchTimer.swift */; };
 		477D9D73FA9BA9AC100A6D01 /* LocationStatusView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C03E8B4D919E35D6090C462 /* LocationStatusView.swift */; };
@@ -38,7 +39,9 @@
 		FD5199BF4F24D6ADBB681893 /* FileListKeyboardTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 22514B9AF5422FA3C2C99040 /* FileListKeyboardTests.swift */; };
 		317B4E46D064195B747C861C /* FileNameRulesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13E33F83F9D198EDCB2C4554 /* FileNameRulesTests.swift */; };
 		3E72929D7F3A3CAA3805327A /* FileOperationsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7542465520B8610BEA761CD9 /* FileOperationsTests.swift */; };
+		BEADDA059FBEF5461791369D /* FolderAccessListTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6523A212DCCE3B6394C89504 /* FolderAccessListTests.swift */; };
 		2B26EDE6BA23BAF038D12901 /* FolderViewIdentityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF65AF33D57616AABF78F680 /* FolderViewIdentityTests.swift */; };
+		B8AD011782AAC3F6AE0DE956 /* HomeFolderOnboardingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 926E97D9C8B47CC810DEAD5C /* HomeFolderOnboardingTests.swift */; };
 		CD6F1D1329EE68B093DE218A /* NavigationHistoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F93C80BC3298E20B646E4B6A /* NavigationHistoryTests.swift */; };
 		A617981793BA9D3F577CE073 /* PathResolverTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D60A21656946CCE83F26312 /* PathResolverTests.swift */; };
 		C5A7F5EA3DAAEB1CB2CB5D20 /* RealHomeDirectoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3613ACDC23AF9CF08A9B05DB /* RealHomeDirectoryTests.swift */; };
@@ -46,6 +49,7 @@
 		C77C5FB53E342B6378AC72F9 /* SunburstLayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = ACBDDA306030A99BF546D825 /* SunburstLayoutTests.swift */; };
 		5A5F29A40FF180F83C770F36 /* ViewSettingsStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 69A09A8F4FD483B4F6B5D52C /* ViewSettingsStoreTests.swift */; };
 		8D635669B820DFFE0C17A2A2 /* FileOperationsUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9977A499C0EEFB55F9FA1E3D /* FileOperationsUITests.swift */; };
+		B571F56CFDD4CCD4F41B7CE1 /* FolderAccessUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84C7FDD443558E4910CD8B9B /* FolderAccessUITests.swift */; };
 		3DB98FD4C5522B70A68D0B33 /* KeyboardUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B456CA04823C2B45ED4D1FF2 /* KeyboardUITests.swift */; };
 		D4165564596C630809D02C5E /* NavigationUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70F6D7A0E50739DC1499AB60 /* NavigationUITests.swift */; };
 		13645E0CD13DCF15819FCB78 /* ViewSettingsUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A60B4C50343569A360862D4 /* ViewSettingsUITests.swift */; };
@@ -77,6 +81,7 @@
 		8FF7FAA6898364490E077DB0 /* FileListTableView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileListTableView.swift; sourceTree = "<group>"; };
 		E63DA29A31A559C372495D3E /* FileListViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileListViewController.swift; sourceTree = "<group>"; };
 		BC568C6339C853CAD08D74FD /* FileOpening.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileOpening.swift; sourceTree = "<group>"; };
+		A1A8A00393AEF9F9EE6EB79F /* FolderAccessPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderAccessPanel.swift; sourceTree = "<group>"; };
 		BAAD9BF0F797F8877AA4E625 /* GrantAccessView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GrantAccessView.swift; sourceTree = "<group>"; };
 		35FA4CEF9FDE9755B03C0CF8 /* LaunchTimer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchTimer.swift; sourceTree = "<group>"; };
 		2C03E8B4D919E35D6090C462 /* LocationStatusView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocationStatusView.swift; sourceTree = "<group>"; };
@@ -90,6 +95,7 @@
 		CC76AE751C490CDC5CABDE6C /* SunburstViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SunburstViewController.swift; sourceTree = "<group>"; };
 		37A6B79BF6F6531264C3A582 /* WayfinderWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WayfinderWindow.swift; sourceTree = "<group>"; };
 		9977A499C0EEFB55F9FA1E3D /* FileOperationsUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileOperationsUITests.swift; sourceTree = "<group>"; };
+		84C7FDD443558E4910CD8B9B /* FolderAccessUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderAccessUITests.swift; sourceTree = "<group>"; };
 		B456CA04823C2B45ED4D1FF2 /* KeyboardUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardUITests.swift; sourceTree = "<group>"; };
 		70F6D7A0E50739DC1499AB60 /* NavigationUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NavigationUITests.swift; sourceTree = "<group>"; };
 		1A60B4C50343569A360862D4 /* ViewSettingsUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewSettingsUITests.swift; sourceTree = "<group>"; };
@@ -101,7 +107,9 @@
 		22514B9AF5422FA3C2C99040 /* FileListKeyboardTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileListKeyboardTests.swift; sourceTree = "<group>"; };
 		13E33F83F9D198EDCB2C4554 /* FileNameRulesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileNameRulesTests.swift; sourceTree = "<group>"; };
 		7542465520B8610BEA761CD9 /* FileOperationsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileOperationsTests.swift; sourceTree = "<group>"; };
+		6523A212DCCE3B6394C89504 /* FolderAccessListTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderAccessListTests.swift; sourceTree = "<group>"; };
 		BF65AF33D57616AABF78F680 /* FolderViewIdentityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderViewIdentityTests.swift; sourceTree = "<group>"; };
+		926E97D9C8B47CC810DEAD5C /* HomeFolderOnboardingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeFolderOnboardingTests.swift; sourceTree = "<group>"; };
 		F93C80BC3298E20B646E4B6A /* NavigationHistoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NavigationHistoryTests.swift; sourceTree = "<group>"; };
 		6D60A21656946CCE83F26312 /* PathResolverTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PathResolverTests.swift; sourceTree = "<group>"; };
 		3613ACDC23AF9CF08A9B05DB /* RealHomeDirectoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RealHomeDirectoryTests.swift; sourceTree = "<group>"; };
@@ -180,6 +188,7 @@
 				8FF7FAA6898364490E077DB0 /* FileListTableView.swift */,
 				E63DA29A31A559C372495D3E /* FileListViewController.swift */,
 				BC568C6339C853CAD08D74FD /* FileOpening.swift */,
+				A1A8A00393AEF9F9EE6EB79F /* FolderAccessPanel.swift */,
 				BAAD9BF0F797F8877AA4E625 /* GrantAccessView.swift */,
 				35FA4CEF9FDE9755B03C0CF8 /* LaunchTimer.swift */,
 				2C03E8B4D919E35D6090C462 /* LocationStatusView.swift */,
@@ -207,7 +216,9 @@
 				22514B9AF5422FA3C2C99040 /* FileListKeyboardTests.swift */,
 				13E33F83F9D198EDCB2C4554 /* FileNameRulesTests.swift */,
 				7542465520B8610BEA761CD9 /* FileOperationsTests.swift */,
+				6523A212DCCE3B6394C89504 /* FolderAccessListTests.swift */,
 				BF65AF33D57616AABF78F680 /* FolderViewIdentityTests.swift */,
+				926E97D9C8B47CC810DEAD5C /* HomeFolderOnboardingTests.swift */,
 				F93C80BC3298E20B646E4B6A /* NavigationHistoryTests.swift */,
 				6D60A21656946CCE83F26312 /* PathResolverTests.swift */,
 				3613ACDC23AF9CF08A9B05DB /* RealHomeDirectoryTests.swift */,
@@ -222,6 +233,7 @@
 			isa = PBXGroup;
 			children = (
 				9977A499C0EEFB55F9FA1E3D /* FileOperationsUITests.swift */,
+				84C7FDD443558E4910CD8B9B /* FolderAccessUITests.swift */,
 				B456CA04823C2B45ED4D1FF2 /* KeyboardUITests.swift */,
 				70F6D7A0E50739DC1499AB60 /* NavigationUITests.swift */,
 				1A60B4C50343569A360862D4 /* ViewSettingsUITests.swift */,
@@ -371,6 +383,7 @@
 				4B3380D4D0DB6E42EEB2B096 /* FileListTableView.swift in Sources */,
 				5A9ACA1365FC5992A31F81E6 /* FileListViewController.swift in Sources */,
 				BDD1F7095E84B3E0481AAD9B /* FileOpening.swift in Sources */,
+				B6EE5B3CFB4A23A28570CC50 /* FolderAccessPanel.swift in Sources */,
 				846882C1B0E4C0F20162F568 /* GrantAccessView.swift in Sources */,
 				79E19E6DF89A0BE9A35DC949 /* LaunchTimer.swift in Sources */,
 				477D9D73FA9BA9AC100A6D01 /* LocationStatusView.swift in Sources */,
@@ -398,7 +411,9 @@
 				FD5199BF4F24D6ADBB681893 /* FileListKeyboardTests.swift in Sources */,
 				317B4E46D064195B747C861C /* FileNameRulesTests.swift in Sources */,
 				3E72929D7F3A3CAA3805327A /* FileOperationsTests.swift in Sources */,
+				BEADDA059FBEF5461791369D /* FolderAccessListTests.swift in Sources */,
 				2B26EDE6BA23BAF038D12901 /* FolderViewIdentityTests.swift in Sources */,
+				B8AD011782AAC3F6AE0DE956 /* HomeFolderOnboardingTests.swift in Sources */,
 				CD6F1D1329EE68B093DE218A /* NavigationHistoryTests.swift in Sources */,
 				A617981793BA9D3F577CE073 /* PathResolverTests.swift in Sources */,
 				C5A7F5EA3DAAEB1CB2CB5D20 /* RealHomeDirectoryTests.swift in Sources */,
@@ -413,6 +428,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				8D635669B820DFFE0C17A2A2 /* FileOperationsUITests.swift in Sources */,
+				B571F56CFDD4CCD4F41B7CE1 /* FolderAccessUITests.swift in Sources */,
 				3DB98FD4C5522B70A68D0B33 /* KeyboardUITests.swift in Sources */,
 				D4165564596C630809D02C5E /* NavigationUITests.swift in Sources */,
 				13645E0CD13DCF15819FCB78 /* ViewSettingsUITests.swift in Sources */,
@@ -470,11 +486,13 @@
 				CLANG_ENABLE_OBJC_ARC = YES;
 				CODE_SIGNING_ALLOWED = YES;
 				CODE_SIGNING_REQUIRED = YES;
-				CODE_SIGN_IDENTITY = "-";
-				CODE_SIGN_STYLE = Manual;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_INJECT_BASE_ENTITLEMENTS = NO;
+				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = YES;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
-				ENABLE_HARDENED_RUNTIME = NO;
+				DEVELOPMENT_TEAM = TEAMIDPLACEHOLDER;
+				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;

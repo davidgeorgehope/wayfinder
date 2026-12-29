@@ -76,6 +76,32 @@ public final class SandboxedFileAccess: FileAccess {
         remember(canonical)
     }
 
+    public func grantedLocations() -> [URL] {
+        lock.lock()
+        defer { lock.unlock() }
+        return activeRoots.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
+    }
+
+    public func revoke(_ url: URL) {
+        let canonical = url.canonicalForNavigation
+        lock.lock()
+        let match = activeRoots.first { $0.representsSameLocation(as: canonical) }
+        if let match {
+            activeRoots.removeAll { $0.representsSameLocation(as: match) }
+        }
+        lock.unlock()
+        guard let match else { return }
+        coder.stopAccessing(match)
+        persistence.set(nil, forKey: match.path)
+        persistence.set(nil, forKey: canonical.path)
+        for key in persistence.allKeys() {
+            let keyURL = URL(fileURLWithPath: key, isDirectory: true)
+            if keyURL.representsSameLocation(as: match) {
+                persistence.set(nil, forKey: key)
+            }
+        }
+    }
+
     @discardableResult
     public func restorePersistedAccess() -> RestoreReport {
         var restored = 0

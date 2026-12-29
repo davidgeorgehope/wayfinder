@@ -21,7 +21,7 @@ A Rust core or a cross-platform UI toolkit would add a second language and a non
   - `com.apple.security.files.user-selected.read-write`
   - `com.apple.security.files.bookmarks.app-scope`
 - **Default file access:** `SandboxedFileAccess`. It stores `URL.bookmarkData(options: [.withSecurityScope])` and calls `startAccessingSecurityScopedResource()` on launch. `DirectFileAccess` stays in the package for unit tests and the UI-test fixture. It is not the shipping default.
-- **First launch:** the window appears immediately. If Home is not covered by a bookmark, the list shows **Grant Folder Access…** and opens `NSOpenPanel` only after the user asks. One grant of `~` covers Desktop, Documents, and Downloads. The app container does not need a grant.
+- **First launch:** the window appears immediately. If Home is not covered by a bookmark, the list shows **Grant access to your Home folder** and opens `NSOpenPanel` at the real `/Users/<name>` home only after the user asks. One grant of `~` covers Desktop, Documents, and Downloads. The app container does not need a grant. Settings ▸ Folder Access lists grants, with Revoke and Grant Another Folder….
 - **Deferred on the Mac App Store build:** Open in Terminal, Open in Editor, and ejecting local disks. Those need process or disk rights the sandbox does not allow. They stay out until there is a sandbox-safe design.
 - **View settings:** global defaults and explicit per-folder overrides live in the app's own defaults (`ViewSettingsStore`). Overrides are keyed by volume identity plus the path inside that volume, so a remounted external drive keeps its view. Wayfinder does not write `.DS_Store`.
 - **Identity:** the app is named Wayfinder, uses a compass mark (teal field, amber needle), and does not reuse Finder's icon, name, or sidebar contents (no AirDrop, tags, or shared devices). That keeps the UI clear of App Store Guideline 5.2.5.
@@ -45,7 +45,7 @@ The app shows the window before it resolves bookmarks or enumerates Home. `Launc
 - Every protected folder shows a grant state until the user picks it in the Open panel. That is the sandbox, made explicit instead of a dead end.
 - Unit tests drive `SandboxedFileAccess` with an in-memory bookmark store and a fake coder, so they never open a panel.
 - UI tests launch with `--ui-testing` (a folder inside the app container and `DirectFileAccess`) or `--fresh-access` (empty bookmarks, so the grant button is on screen). Both flags exist only in Debug builds.
-- Hardened Runtime and the App Store distribution certificate are applied when the build is uploaded. Day-to-day `xcodebuild test` uses ad-hoc signing so the project builds with no manual signing setup.
+- Release archives turn on Hardened Runtime and Automatic signing with a placeholder Team ID. Day-to-day `xcodebuild test` and CI use ad-hoc signing so the project builds with no development team. Archive and export steps are in [docs/app-store-archive.md](../app-store-archive.md).
 - A direct, non-sandboxed distribution is not the plan. The `FileAccess` protocol still keeps that door from requiring a rewrite if it is ever revisited.
 
 ## Alternatives considered
