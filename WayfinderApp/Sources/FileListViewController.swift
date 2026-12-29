@@ -8,10 +8,11 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
     var onRetry: (() -> Void)?
     var onCancelLoad: (() -> Void)?
     var onLeaveLocation: (() -> Void)?
+    var onCancelFileOperation: (() -> Void)?
     var onSelectionChange: (([DirectoryItem]) -> Void)?
     var onQuickLook: (() -> Void)?
     var onTrash: (() -> Void)?
-    var onRenameCommit: ((DirectoryItem, String) -> String?)?
+    var onRenameCommit: ((DirectoryItem, String) -> Void)?
     var onRenameEnded: (() -> Void)?
     var onContextMenu: ((DirectoryItem?) -> NSMenu?)?
     var onDrop: (([URL], URL, Bool) -> Void)?
@@ -26,6 +27,7 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
     private let scrollView = NSScrollView()
     private let grantView = GrantAccessView()
     private let locationStatus = LocationStatusView()
+    private let operationProgress = FileOperationProgressView()
     private let failureLabel = NSTextField(wrappingLabelWithString: "")
     private let retryButton = NSButton(title: "Try Again", target: nil, action: nil)
     private let cancelLoadButton = NSButton(title: "Cancel", target: nil, action: nil)
@@ -127,6 +129,15 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         layoutContents()
         locationStatus.onRetry = { [weak self] in self?.onRetry?() }
         locationStatus.onLeave = { [weak self] in self?.onLeaveLocation?() }
+        operationProgress.onCancel = { [weak self] in self?.onCancelFileOperation?() }
+    }
+
+    func showFileOperationProgress(_ snapshot: FileOperationProgress) {
+        operationProgress.show(snapshot)
+    }
+
+    func hideFileOperationProgress() {
+        operationProgress.hide()
     }
 
     func beginLoading() {
@@ -658,6 +669,8 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         locationStatus.translatesAutoresizingMaskIntoConstraints = false
         locationStatus.isHidden = true
 
+        operationProgress.translatesAutoresizingMaskIntoConstraints = false
+
         failureLabel.font = .systemFont(ofSize: 13)
         failureLabel.alignment = .center
         failureLabel.textColor = .secondaryLabelColor
@@ -705,6 +718,7 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         view.addSubview(cancelLoadButton)
         view.addSubview(emptyLabel)
         view.addSubview(spinner)
+        view.addSubview(operationProgress)
         view.addSubview(statusBar)
         statusBar.addSubview(statusLabel)
         layoutProbe.translatesAutoresizingMaskIntoConstraints = false
@@ -749,6 +763,11 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
             spinner.centerYAnchor.constraint(equalTo: view.centerYAnchor),
             cancelLoadButton.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             cancelLoadButton.topAnchor.constraint(equalTo: spinner.bottomAnchor, constant: 12),
+
+            operationProgress.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            operationProgress.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            operationProgress.bottomAnchor.constraint(equalTo: statusBar.topAnchor),
+            operationProgress.heightAnchor.constraint(equalToConstant: 32),
 
             statusBar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             statusBar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
@@ -1006,11 +1025,7 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         // the old row name on screen.
         renamingURL = nil
         publishRenameSelection("")
-        if let message = onRenameCommit?(item, raw) {
-            FileOperationAlert.message("Can’t rename “\(item.name)”", informative: message)
-            renamingURL = item.url
-            return false
-        }
+        onRenameCommit?(item, raw)
         focusList()
         onRenameEnded?()
         return true

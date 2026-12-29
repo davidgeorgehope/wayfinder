@@ -36,7 +36,7 @@ The app shows the window before it resolves bookmarks or enumerates Home. `Launc
 
 - Local volumes: FSEvents on the open folder (`FSEventStreamCreate`), coalesced to a single reload.
 - Network and other non-local volumes: poll about every 3 seconds. FSEvents is unreliable on many network shares.
-- Enumeration, icon loading, and disk-space scans stay off the main thread, on a queue isolated by volume. A generation token drops results for a folder the user has already left.
+- Enumeration, icon loading, disk-space scans, and file operations stay off the main thread, on a queue isolated by volume. A generation token drops results for a folder the user has already left. Long copies report progress and can be cancelled.
 - `/Volumes/…` listings, thumbnails, and scans time out after a few seconds with no progress. The window shows that the location is not responding, with Retry and Leave This Location. Unmount shows a disconnected state; remount reopens the last folder when it still exists.
 - A sandboxed build still needs the user to grant a share or external disk. Wayfinder does not add network or temporary-exception entitlements to browse a volume the system has already mounted.
 

@@ -18,6 +18,7 @@
 		4B3380D4D0DB6E42EEB2B096 /* FileListTableView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8FF7FAA6898364490E077DB0 /* FileListTableView.swift */; };
 		5A9ACA1365FC5992A31F81E6 /* FileListViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = E63DA29A31A559C372495D3E /* FileListViewController.swift */; };
 		BDD1F7095E84B3E0481AAD9B /* FileOpening.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC568C6339C853CAD08D74FD /* FileOpening.swift */; };
+		86180C61BB265BE2ED8B5309 /* FileOperationProgressView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFC969DB1E88982613D652E1 /* FileOperationProgressView.swift */; };
 		B6EE5B3CFB4A23A28570CC50 /* FolderAccessPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1A8A00393AEF9F9EE6EB79F /* FolderAccessPanel.swift */; };
 		846882C1B0E4C0F20162F568 /* GrantAccessView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BAAD9BF0F797F8877AA4E625 /* GrantAccessView.swift */; };
 		0BA0C7A336347E2AF72A1D2D /* KeyChordEvent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84890559F247409326E0D439 /* KeyChordEvent.swift */; };
@@ -48,6 +49,7 @@
 		A617981793BA9D3F577CE073 /* PathResolverTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D60A21656946CCE83F26312 /* PathResolverTests.swift */; };
 		888A972A560CFA28235E41CD /* PathSubmissionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DD096BB65C3A34FE4075511 /* PathSubmissionTests.swift */; };
 		C5A7F5EA3DAAEB1CB2CB5D20 /* RealHomeDirectoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3613ACDC23AF9CF08A9B05DB /* RealHomeDirectoryTests.swift */; };
+		7A49BEDC778CCEE35799C007 /* ResponsiveFileOperationsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3267D664081D78CB160CD150 /* ResponsiveFileOperationsTests.swift */; };
 		CD00D1FA2C5500BAA7D59782 /* ResponsiveIOTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 598C3A426EE07CC62F4394A3 /* ResponsiveIOTests.swift */; };
 		C77C5FB53E342B6378AC72F9 /* SunburstLayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = ACBDDA306030A99BF546D825 /* SunburstLayoutTests.swift */; };
 		5A5F29A40FF180F83C770F36 /* ViewSettingsStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 69A09A8F4FD483B4F6B5D52C /* ViewSettingsStoreTests.swift */; };
@@ -55,6 +57,7 @@
 		B571F56CFDD4CCD4F41B7CE1 /* FolderAccessUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84C7FDD443558E4910CD8B9B /* FolderAccessUITests.swift */; };
 		3DB98FD4C5522B70A68D0B33 /* KeyboardUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B456CA04823C2B45ED4D1FF2 /* KeyboardUITests.swift */; };
 		D4165564596C630809D02C5E /* NavigationUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70F6D7A0E50739DC1499AB60 /* NavigationUITests.swift */; };
+		AE5AF67A4F430417C606BF85 /* ResponsiveFileOperationsUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F74E2122A4D99FC6138E598B /* ResponsiveFileOperationsUITests.swift */; };
 		13645E0CD13DCF15819FCB78 /* ViewSettingsUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A60B4C50343569A360862D4 /* ViewSettingsUITests.swift */; };
 		DB249DB9D0FF833647E29581 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 31622F5DB5AF44890238D799 /* Assets.xcassets */; };
 		7506060A154BFBC166F7764F /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 7C9E2B87D7A18ED7042C360B /* PrivacyInfo.xcprivacy */; };
@@ -84,6 +87,7 @@
 		8FF7FAA6898364490E077DB0 /* FileListTableView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileListTableView.swift; sourceTree = "<group>"; };
 		E63DA29A31A559C372495D3E /* FileListViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileListViewController.swift; sourceTree = "<group>"; };
 		BC568C6339C853CAD08D74FD /* FileOpening.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileOpening.swift; sourceTree = "<group>"; };
+		EFC969DB1E88982613D652E1 /* FileOperationProgressView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileOperationProgressView.swift; sourceTree = "<group>"; };
 		A1A8A00393AEF9F9EE6EB79F /* FolderAccessPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderAccessPanel.swift; sourceTree = "<group>"; };
 		BAAD9BF0F797F8877AA4E625 /* GrantAccessView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GrantAccessView.swift; sourceTree = "<group>"; };
 		84890559F247409326E0D439 /* KeyChordEvent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyChordEvent.swift; sourceTree = "<group>"; };
@@ -102,6 +106,7 @@
 		84C7FDD443558E4910CD8B9B /* FolderAccessUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderAccessUITests.swift; sourceTree = "<group>"; };
 		B456CA04823C2B45ED4D1FF2 /* KeyboardUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardUITests.swift; sourceTree = "<group>"; };
 		70F6D7A0E50739DC1499AB60 /* NavigationUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NavigationUITests.swift; sourceTree = "<group>"; };
+		F74E2122A4D99FC6138E598B /* ResponsiveFileOperationsUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResponsiveFileOperationsUITests.swift; sourceTree = "<group>"; };
 		1A60B4C50343569A360862D4 /* ViewSettingsUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewSettingsUITests.swift; sourceTree = "<group>"; };
 		EE0997160857FEBAB8213369 /* DirectoryLoaderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DirectoryLoaderTests.swift; sourceTree = "<group>"; };
 		C1E9541CFE2C6AA77F06F409 /* DirectorySorterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DirectorySorterTests.swift; sourceTree = "<group>"; };
@@ -119,6 +124,7 @@
 		6D60A21656946CCE83F26312 /* PathResolverTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PathResolverTests.swift; sourceTree = "<group>"; };
 		5DD096BB65C3A34FE4075511 /* PathSubmissionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PathSubmissionTests.swift; sourceTree = "<group>"; };
 		3613ACDC23AF9CF08A9B05DB /* RealHomeDirectoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RealHomeDirectoryTests.swift; sourceTree = "<group>"; };
+		3267D664081D78CB160CD150 /* ResponsiveFileOperationsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResponsiveFileOperationsTests.swift; sourceTree = "<group>"; };
 		598C3A426EE07CC62F4394A3 /* ResponsiveIOTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResponsiveIOTests.swift; sourceTree = "<group>"; };
 		ACBDDA306030A99BF546D825 /* SunburstLayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SunburstLayoutTests.swift; sourceTree = "<group>"; };
 		69A09A8F4FD483B4F6B5D52C /* ViewSettingsStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewSettingsStoreTests.swift; sourceTree = "<group>"; };
@@ -194,6 +200,7 @@
 				8FF7FAA6898364490E077DB0 /* FileListTableView.swift */,
 				E63DA29A31A559C372495D3E /* FileListViewController.swift */,
 				BC568C6339C853CAD08D74FD /* FileOpening.swift */,
+				EFC969DB1E88982613D652E1 /* FileOperationProgressView.swift */,
 				A1A8A00393AEF9F9EE6EB79F /* FolderAccessPanel.swift */,
 				BAAD9BF0F797F8877AA4E625 /* GrantAccessView.swift */,
 				84890559F247409326E0D439 /* KeyChordEvent.swift */,
@@ -231,6 +238,7 @@
 				6D60A21656946CCE83F26312 /* PathResolverTests.swift */,
 				5DD096BB65C3A34FE4075511 /* PathSubmissionTests.swift */,
 				3613ACDC23AF9CF08A9B05DB /* RealHomeDirectoryTests.swift */,
+				3267D664081D78CB160CD150 /* ResponsiveFileOperationsTests.swift */,
 				598C3A426EE07CC62F4394A3 /* ResponsiveIOTests.swift */,
 				ACBDDA306030A99BF546D825 /* SunburstLayoutTests.swift */,
 				69A09A8F4FD483B4F6B5D52C /* ViewSettingsStoreTests.swift */,
@@ -245,6 +253,7 @@
 				84C7FDD443558E4910CD8B9B /* FolderAccessUITests.swift */,
 				B456CA04823C2B45ED4D1FF2 /* KeyboardUITests.swift */,
 				70F6D7A0E50739DC1499AB60 /* NavigationUITests.swift */,
+				F74E2122A4D99FC6138E598B /* ResponsiveFileOperationsUITests.swift */,
 				1A60B4C50343569A360862D4 /* ViewSettingsUITests.swift */,
 			);
 			path = WayfinderUITests;
@@ -392,6 +401,7 @@
 				4B3380D4D0DB6E42EEB2B096 /* FileListTableView.swift in Sources */,
 				5A9ACA1365FC5992A31F81E6 /* FileListViewController.swift in Sources */,
 				BDD1F7095E84B3E0481AAD9B /* FileOpening.swift in Sources */,
+				86180C61BB265BE2ED8B5309 /* FileOperationProgressView.swift in Sources */,
 				B6EE5B3CFB4A23A28570CC50 /* FolderAccessPanel.swift in Sources */,
 				846882C1B0E4C0F20162F568 /* GrantAccessView.swift in Sources */,
 				0BA0C7A336347E2AF72A1D2D /* KeyChordEvent.swift in Sources */,
@@ -429,6 +439,7 @@
 				A617981793BA9D3F577CE073 /* PathResolverTests.swift in Sources */,
 				888A972A560CFA28235E41CD /* PathSubmissionTests.swift in Sources */,
 				C5A7F5EA3DAAEB1CB2CB5D20 /* RealHomeDirectoryTests.swift in Sources */,
+				7A49BEDC778CCEE35799C007 /* ResponsiveFileOperationsTests.swift in Sources */,
 				CD00D1FA2C5500BAA7D59782 /* ResponsiveIOTests.swift in Sources */,
 				C77C5FB53E342B6378AC72F9 /* SunburstLayoutTests.swift in Sources */,
 				5A5F29A40FF180F83C770F36 /* ViewSettingsStoreTests.swift in Sources */,
@@ -443,6 +454,7 @@
 				B571F56CFDD4CCD4F41B7CE1 /* FolderAccessUITests.swift in Sources */,
 				3DB98FD4C5522B70A68D0B33 /* KeyboardUITests.swift in Sources */,
 				D4165564596C630809D02C5E /* NavigationUITests.swift in Sources */,
+				AE5AF67A4F430417C606BF85 /* ResponsiveFileOperationsUITests.swift in Sources */,
 				13645E0CD13DCF15819FCB78 /* ViewSettingsUITests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

@@ -181,6 +181,38 @@ final class FileOperationsUITests: XCTestCase {
         XCTAssertTrue(row("Inbox").waitForExistence(timeout: 8))
     }
 
+    func testDuplicateUndoRedoKeepsTheCopySelected() {
+        openFolder("Documents")
+        XCTAssertTrue(row("Notes.txt").waitForExistence(timeout: 8))
+        row("Notes.txt").click()
+        app.typeKey("d", modifierFlags: .command)
+        XCTAssertTrue(row("Notes copy.txt").waitForExistence(timeout: 8))
+        XCTAssertTrue(waitForSelection("Notes copy.txt", timeout: 4), selection())
+        app.typeKey("z", modifierFlags: .command)
+        XCTAssertTrue(waitForAbsence(row("Notes copy.txt"), timeout: 8))
+        XCTAssertTrue(waitForSelection("Notes.txt", timeout: 4), selection())
+        app.typeKey("z", modifierFlags: [.command, .shift])
+        XCTAssertTrue(row("Notes copy.txt").waitForExistence(timeout: 8))
+        XCTAssertTrue(waitForSelection("Notes copy.txt", timeout: 4), selection())
+    }
+
+    func testRenameCollisionShowsTheExistingName() {
+        openFolder("Documents")
+        XCTAssertTrue(row("Notes.txt").waitForExistence(timeout: 8))
+        row("Notes.txt").click()
+        app.typeKey(.F2, modifierFlags: [])
+        let rename = renameField()
+        XCTAssertTrue(rename.waitForExistence(timeout: 8), app.debugDescription)
+        rename.click()
+        rename.typeKey("a", modifierFlags: .command)
+        rename.typeText("Projects")
+        app.typeKey(.enter, modifierFlags: [])
+        XCTAssertTrue(alertText(containing: "already taken").waitForExistence(timeout: 8), app.debugDescription)
+        dismissAlert()
+        XCTAssertTrue(row("Notes.txt").waitForExistence(timeout: 8))
+        XCTAssertTrue(row("Projects").exists)
+    }
+
     func testPathFieldKeepsTextCopyAndPaste() {
         XCTAssertTrue(row("Documents").waitForExistence(timeout: 8))
         row("Documents").click()
@@ -250,5 +282,33 @@ final class FileOperationsUITests: XCTestCase {
         let gone = NSPredicate(format: "exists == false")
         let expectation = XCTNSPredicateExpectation(predicate: gone, object: element)
         return XCTWaiter().wait(for: [expectation], timeout: timeout) == .completed
+    }
+
+    private func selection() -> String {
+        let probe = app.descendants(matching: .any)["fileList.selection"]
+        return (probe.value as? String) ?? ""
+    }
+
+    private func waitForSelection(_ expected: String, timeout: TimeInterval) -> Bool {
+        let probe = app.descendants(matching: .any)["fileList.selection"]
+        guard probe.waitForExistence(timeout: timeout) else { return false }
+        let matched = NSPredicate { evaluated, _ in
+            guard let element = evaluated as? XCUIElement else { return false }
+            return ((element.value as? String) ?? "") == expected
+        }
+        let expectation = XCTNSPredicateExpectation(predicate: matched, object: probe)
+        return XCTWaiter().wait(for: [expectation], timeout: timeout) == .completed
+    }
+
+    private func alertText(containing fragment: String) -> XCUIElement {
+        app.staticTexts.matching(NSPredicate(format: "value CONTAINS[c] %@ OR label CONTAINS[c] %@", fragment, fragment)).firstMatch
+    }
+
+    private func dismissAlert() {
+        if app.buttons["OK"].waitForExistence(timeout: 2) {
+            app.buttons["OK"].click()
+            return
+        }
+        app.typeKey(.escape, modifierFlags: [])
     }
 }

@@ -28,8 +28,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
     private let sunburst = SunburstViewController()
     private lazy var browser = BrowserContainerViewController(fileList: fileList, sunburst: sunburst)
     private let diskScanner = DiskUsageScanner()
-    private let fileOperations = FileOperations()
+    private let fileOperations: ResponsiveFileOperations
     private let clipboard: FileClipboard
+    private var fileOperationCancellation = IOCancellation()
+    private var fileOperationInFlight = false
+    private var fileOperationProgressWork: DispatchWorkItem?
+    private var scopedAccessURLs: [URL] = []
     private let quickLook = QuickLookController()
     private var pendingReload = false
     private var pendingRenameURL: URL?
@@ -62,7 +66,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
         homeURL: URL,
         settings: ViewSettingsStore,
         shortcuts: NavigationShortcutStore = NavigationShortcutStore(store: InMemoryKeyValueStore()),
-        clipboard: FileClipboard = FileClipboard()
+        clipboard: FileClipboard = FileClipboard(),
+        fileOperations: FileOperating = FileOperations()
     ) {
         let canonicalHome = homeURL.canonicalForNavigation
         self.fileAccess = fileAccess
@@ -70,6 +75,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
         self.settings = settings
         self.shortcuts = shortcuts
         self.clipboard = clipboard
+        self.fileOperations = ResponsiveFileOperations(backend: fileOperations)
         history = NavigationHistory(current: NavigationSnapshot(url: canonicalHome))
         pathResolver = PathResolver(homeDirectory: canonicalHome)
         frameToRestore = Self.runningUITest ? nil : Self.savedFrame()
@@ -317,6 +323,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
 
     func windowWillClose(_ notification: Notification) {
         loadCancellation.cancel()
+        fileOperationCancellation.cancel()
         cancelDiskScan()
         watcher.stop()
         fileList.cancelIconLoads()
@@ -504,6 +511,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
         fileList.onRenameCommit = { [weak self] item, name in
             self?.commitRename(item, to: name)
         }
+        fileList.onCancelFileOperation = { [weak self] in
+            self?.cancelFileOperation()
+        }
         fileList.onRenameEnded = { [weak self] in
             guard let self, self.pendingReload else { return }
             self.pendingReload = false
@@ -598,6 +608,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
         }
         if event.keyCode == 53, !quickLook.isVisible, fileList.isLoading {
             cancelCurrentLoad()
+            return nil
+        }
+        if event.keyCode == 53, !quickLook.isVisible, fileOperationInFlight {
+            cancelFileOperation()
             return nil
         }
         if editing {
@@ -1251,7 +1265,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
     }
 
     private var canMutateCurrentFolder: Bool {
-        viewMode == .list && fileList.isBrowsing && fileAccess.accessStatus(for: history.current.url) == .granted
+        viewMode == .list && fileList.isBrowsing && fileAccess.accessStatus(for: history.current.url) == .granted && !fileOperationInFlight
     }
 
     private var hasFileSelection: Bool {
@@ -1277,13 +1291,16 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
 
     @objc func newFolder(_ sender: Any?) {
         guard canMutateCurrentFolder else { return }
-        do {
-            let created = try fileOperations.createUntitledFolder(in: history.current.url)
-            registerCreatedUndo([created], name: "New Folder")
-            pendingRenameURL = created
-            reloadAfterMutation(select: [created])
-        } catch {
-            presentOperationError(error)
+        let directory = history.current.url
+        runFileOperation(accessing: [directory], showsProgress: false) {
+            try await self.fileOperations.createUntitledFolder(
+                in: directory,
+                cancellation: self.fileOperationCancellation
+            )
+        } onSuccess: { created in
+            self.registerCreatedUndo([created], name: "New Folder")
+            self.pendingRenameURL = created
+            self.reloadAfterMutation(select: [created])
         }
     }
 
@@ -1294,13 +1311,20 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
 
     @objc func duplicateSelection(_ sender: Any?) {
         let items = mutationTargets()
-        guard !items.isEmpty else { return }
-        do {
-            let created = try fileOperations.duplicate(items)
-            registerDuplicateUndo(originals: items, copies: created)
-            reloadAfterMutation(select: created)
-        } catch {
-            presentOperationError(error)
+        guard !items.isEmpty, !fileOperationInFlight else { return }
+        runFileOperation(accessing: items, showsProgress: true) {
+            try await self.fileOperations.duplicate(
+                items,
+                cancellation: self.fileOperationCancellation,
+                onProgress: { progress in
+                    DispatchQueue.main.async {
+                        self.fileList.showFileOperationProgress(progress)
+                    }
+                }
+            )
+        } onSuccess: { created in
+            self.registerDuplicateUndo(originals: items, copies: created)
+            self.reloadAfterMutation(select: created)
         }
     }
 
@@ -1350,10 +1374,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
     }
 
     @objc func undo(_ sender: Any?) {
+        guard !fileOperationInFlight else { return }
         window?.undoManager?.undo()
     }
 
     @objc func redo(_ sender: Any?) {
+        guard !fileOperationInFlight else { return }
         window?.undoManager?.redo()
     }
 
@@ -1454,13 +1480,14 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
             mode = forceMove ? .move : .copy
         }
         guard !urls.isEmpty else { return }
-        let outcome = transfer(urls, into: history.current.url, copy: mode == .copy)
-        clipboard.notePasteOutcome(
-            completedSources: outcome?.completed.map(\.source) ?? [],
-            stopped: outcome?.stopped ?? true,
-            mode: mode
-        )
-        refreshCutAppearance()
+        transfer(urls, into: history.current.url, copy: mode == .copy) { outcome in
+            self.clipboard.notePasteOutcome(
+                completedSources: outcome?.completed.map(\.source) ?? [],
+                stopped: outcome?.stopped ?? true,
+                mode: mode
+            )
+            self.refreshCutAppearance()
+        }
     }
 
     /// If another app replaced the pasteboard, treat those files as a copy.
@@ -1477,134 +1504,164 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
         refreshCutAppearance()
     }
 
-    private func commitRename(_ item: DirectoryItem, to name: String) -> String? {
-        do {
-            let renamed = try fileOperations.rename(item.url, to: name)
-            window?.undoManager?.registerUndo(withTarget: self) { target in
-                _ = target.commitRename(
+    private func commitRename(_ item: DirectoryItem, to name: String) {
+        guard !fileOperationInFlight else { return }
+        runFileOperation(accessing: [item.url], showsProgress: false) {
+            try await self.fileOperations.rename(
+                item.url,
+                to: name,
+                cancellation: self.fileOperationCancellation
+            )
+        } onSuccess: { renamed in
+            self.window?.undoManager?.registerUndo(withTarget: self) { target in
+                target.commitRename(
                     DirectoryItem(url: renamed, name: name, isDirectory: item.isDirectory, kind: item.kind),
                     to: item.name
                 )
-                target.reloadAfterMutation(select: [item.url])
             }
-            window?.undoManager?.setActionName("Rename")
-            fileList.applyCommittedRename(from: item.url, to: renamed)
-            reloadAfterMutation(select: [renamed])
-            return nil
-        } catch {
-            return (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            self.window?.undoManager?.setActionName("Rename")
+            self.fileList.applyCommittedRename(from: item.url, to: renamed)
+            self.reloadAfterMutation(select: [renamed])
+        } onFailure: { error in
+            let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            FileOperationAlert.message("Can’t rename “\(item.name)”", informative: message)
+            self.reloadAfterMutation(select: [item.url])
         }
     }
 
     private func moveToTrash(_ urls: [URL]) {
-        guard !urls.isEmpty else { return }
+        guard !urls.isEmpty, !fileOperationInFlight else { return }
         if let blocked = urls.first(where: { fileAccess.accessStatus(for: $0.deletingLastPathComponent()) != .granted && fileAccess.accessStatus(for: $0) != .granted }) {
             FileOperationAlert.message("Can’t move “\(blocked.lastPathComponent)” to the Trash", informative: "Wayfinder needs permission to change this folder.")
             return
         }
         let removingCurrent = urls.contains { $0.representsSameLocation(as: history.current.url) }
-        do {
-            let records = try fileOperations.trash(urls)
-            window?.undoManager?.registerUndo(withTarget: self) { target in
+        runFileOperation(accessing: urls, showsProgress: urls.count > 1) {
+            try await self.fileOperations.trash(urls, cancellation: self.fileOperationCancellation)
+        } onSuccess: { records in
+            self.window?.undoManager?.registerUndo(withTarget: self) { target in
                 target.restoreTrash(records)
             }
-            window?.undoManager?.setActionName("Move to Trash")
+            self.window?.undoManager?.setActionName("Move to Trash")
             for url in urls {
-                diskScanner.invalidate(url.deletingLastPathComponent())
+                self.diskScanner.invalidate(url.deletingLastPathComponent())
             }
             if removingCurrent {
-                forceDiskScan = true
-                diskTransition = .ascend
-                goUp(nil)
+                self.forceDiskScan = true
+                self.diskTransition = .ascend
+                self.goUp(nil)
             } else {
-                reloadAfterMutation(select: [])
+                self.reloadAfterMutation(select: [])
             }
-        } catch {
-            presentOperationError(error)
         }
     }
 
     private func restoreTrash(_ records: [TrashRecord]) {
-        do {
-            try fileOperations.restore(records)
-            window?.undoManager?.registerUndo(withTarget: self) { target in
+        guard !fileOperationInFlight else { return }
+        let urls = records.compactMap(\.trashedURL) + records.map(\.originalURL)
+        runFileOperation(accessing: urls, showsProgress: false) {
+            try await self.fileOperations.restore(records, cancellation: self.fileOperationCancellation)
+        } onSuccess: { _ in
+            self.window?.undoManager?.registerUndo(withTarget: self) { target in
                 target.moveToTrash(records.map(\.originalURL))
             }
-            window?.undoManager?.setActionName("Move to Trash")
-            reloadAfterMutation(select: records.map(\.originalURL))
-        } catch {
-            presentOperationError(error)
+            self.window?.undoManager?.setActionName("Move to Trash")
+            self.reloadAfterMutation(select: records.map(\.originalURL))
         }
     }
 
-    @discardableResult
-    private func transfer(_ urls: [URL], into destination: URL, copy: Bool) -> TransferOutcome? {
-        let accessed = FileOpening.startAccessing(urls)
-        defer { FileOpening.stopAccessing(accessed) }
+    private func transfer(
+        _ urls: [URL],
+        into destination: URL,
+        copy: Bool,
+        completion: ((TransferOutcome?) -> Void)? = nil
+    ) {
+        if fileOperationInFlight {
+            completion?(nil)
+            return
+        }
         if fileAccess.accessStatus(for: destination) != .granted {
             FileOperationAlert.message(
                 "Can’t drop items here",
                 informative: "Grant access to “\(destination.lastPathComponent)” before moving files into it."
             )
-            return nil
+            completion?(nil)
+            return
         }
-        var applyAll: ConflictResolution?
-        do {
-            let outcome = try fileOperations.transfer(urls, into: destination, mode: copy ? .copy : .move) { conflict in
-                if let applyAll { return applyAll }
+        let applyAll = ConflictApplyAllBox()
+        runFileOperation(accessing: urls + [destination], showsProgress: true) {
+            try await self.fileOperations.transfer(
+                urls,
+                into: destination,
+                mode: copy ? .copy : .move,
+                cancellation: self.fileOperationCancellation,
+                onProgress: { progress in
+                    DispatchQueue.main.async {
+                        self.fileList.showFileOperationProgress(progress)
+                    }
+                }
+            ) { conflict in
+                if let chosen = applyAll.value { return chosen }
                 let remaining = urls.count > 1
-                let answer = FileOperationAlert.conflict(name: conflict.existingName, applyToAllEnabled: remaining)
+                let answer = Self.conflictAnswer(name: conflict.existingName, applyToAllEnabled: remaining)
                 let resolution: ConflictResolution
                 switch answer.0 {
                 case .keepBoth: resolution = .keepBoth
                 case .replace: resolution = .replace
                 case .stop: resolution = .stop
                 }
-                if answer.1 { applyAll = resolution }
+                if answer.1 { applyAll.value = resolution }
                 return resolution
             }
+        } onSuccess: { outcome in
             if !outcome.completed.isEmpty {
-                window?.undoManager?.registerUndo(withTarget: self) { target in
+                self.window?.undoManager?.registerUndo(withTarget: self) { target in
                     target.undoTransfer(outcome.completed)
                 }
-                window?.undoManager?.setActionName(copy ? "Copy" : "Move")
+                self.window?.undoManager?.setActionName(copy ? "Copy" : "Move")
             }
-            reloadAfterMutation(select: outcome.completed.map(\.destination))
-            return outcome
-        } catch {
-            presentOperationError(error)
-            return nil
+            self.reloadAfterMutation(select: outcome.completed.map(\.destination))
+            completion?(outcome)
+        } onFailure: { error in
+            self.presentOperationError(error)
+            completion?(nil)
         }
     }
 
     private func undoTransfer(_ results: [TransferItemResult]) {
-        do {
-            try fileOperations.undoTransfer(results)
-            window?.undoManager?.registerUndo(withTarget: self) { target in
+        guard !fileOperationInFlight else { return }
+        let urls = results.flatMap { [$0.source, $0.destination] }
+        runFileOperation(accessing: urls, showsProgress: true) {
+            try await self.fileOperations.undoTransfer(results, cancellation: self.fileOperationCancellation)
+        } onSuccess: { _ in
+            self.window?.undoManager?.registerUndo(withTarget: self) { target in
                 target.redoTransfer(results)
             }
-            window?.undoManager?.setActionName(results.first?.mode == .copy ? "Copy" : "Move")
-            reloadAfterMutation(select: results.map(\.source))
-        } catch {
-            presentOperationError(error)
+            self.window?.undoManager?.setActionName(results.first?.mode == .copy ? "Copy" : "Move")
+            self.reloadAfterMutation(select: results.map(\.source))
         }
     }
 
     private func redoTransfer(_ results: [TransferItemResult]) {
+        guard !fileOperationInFlight else { return }
         // Recreate the same destinations by transferring again with Keep Both disabled;
         // destinations were unique when the first transfer finished.
-        for result in results {
-            do {
-                _ = try fileOperations.transfer([result.source], into: result.destination.deletingLastPathComponent(), mode: result.mode) { _ in .stop }
-            } catch {
-                presentOperationError(error)
-                return
+        let urls = results.flatMap { [$0.source, $0.destination] }
+        runFileOperation(accessing: urls, showsProgress: true) {
+            for result in results {
+                _ = try await self.fileOperations.transfer(
+                    [result.source],
+                    into: result.destination.deletingLastPathComponent(),
+                    mode: result.mode,
+                    cancellation: self.fileOperationCancellation
+                ) { _ in .stop }
             }
+        } onSuccess: { _ in
+            self.window?.undoManager?.registerUndo(withTarget: self) { target in
+                target.undoTransfer(results)
+            }
+            self.reloadAfterMutation(select: results.map(\.destination))
         }
-        window?.undoManager?.registerUndo(withTarget: self) { target in
-            target.undoTransfer(results)
-        }
-        reloadAfterMutation(select: results.map(\.destination))
     }
 
     private func registerCreatedUndo(_ urls: [URL], name: String) {
@@ -1622,49 +1679,56 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
     }
 
     private func undoCreated(_ urls: [URL], name: String) {
-        do {
-            try fileOperations.removeCreated(urls)
-            window?.undoManager?.registerUndo(withTarget: self) { target in
+        guard !fileOperationInFlight else { return }
+        runFileOperation(accessing: urls, showsProgress: false) {
+            try await self.fileOperations.removeCreated(urls, cancellation: self.fileOperationCancellation)
+        } onSuccess: { _ in
+            self.window?.undoManager?.registerUndo(withTarget: self) { target in
                 target.redoCreated(urls, name: name)
             }
-            window?.undoManager?.setActionName(name)
-            reloadAfterMutation(select: [])
-        } catch {
-            presentOperationError(error)
+            self.window?.undoManager?.setActionName(name)
+            self.reloadAfterMutation(select: [])
         }
     }
 
     private func undoDuplicate(originals: [URL], copies: [URL]) {
-        do {
-            try fileOperations.removeCreated(copies)
-            window?.undoManager?.registerUndo(withTarget: self) { target in
+        guard !fileOperationInFlight else { return }
+        runFileOperation(accessing: copies, showsProgress: false) {
+            try await self.fileOperations.removeCreated(copies, cancellation: self.fileOperationCancellation)
+        } onSuccess: { _ in
+            self.window?.undoManager?.registerUndo(withTarget: self) { target in
                 target.redoDuplicate(originals: originals)
             }
-            window?.undoManager?.setActionName("Duplicate")
-            reloadAfterMutation(select: originals)
-        } catch {
-            presentOperationError(error)
+            self.window?.undoManager?.setActionName("Duplicate")
+            self.reloadAfterMutation(select: originals)
         }
     }
 
     private func redoCreated(_ urls: [URL], name: String) {
-        guard name == "New Folder", let url = urls.first else { return }
-        do {
-            try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
-            registerCreatedUndo(urls, name: name)
-            reloadAfterMutation(select: urls)
-        } catch {
-            presentOperationError(error)
+        guard name == "New Folder", let url = urls.first, !fileOperationInFlight else { return }
+        runFileOperation(accessing: [url], showsProgress: false) {
+            try await self.fileOperations.createDirectory(at: url, cancellation: self.fileOperationCancellation)
+        } onSuccess: { _ in
+            self.registerCreatedUndo(urls, name: name)
+            self.reloadAfterMutation(select: urls)
         }
     }
 
     private func redoDuplicate(originals: [URL]) {
-        do {
-            let created = try fileOperations.duplicate(originals)
-            registerDuplicateUndo(originals: originals, copies: created)
-            reloadAfterMutation(select: created)
-        } catch {
-            presentOperationError(error)
+        guard !fileOperationInFlight else { return }
+        runFileOperation(accessing: originals, showsProgress: true) {
+            try await self.fileOperations.duplicate(
+                originals,
+                cancellation: self.fileOperationCancellation,
+                onProgress: { progress in
+                    DispatchQueue.main.async {
+                        self.fileList.showFileOperationProgress(progress)
+                    }
+                }
+            )
+        } onSuccess: { created in
+            self.registerDuplicateUndo(originals: originals, copies: created)
+            self.reloadAfterMutation(select: created)
         }
     }
 
@@ -1730,10 +1794,98 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
     }
 
     private func presentOperationError(_ error: Error) {
+        if let operation = error as? FileOperationError, operation == .cancelled {
+            reloadAfterMutation(select: fileList.selectedItems.map(\.url))
+            return
+        }
         let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
         FileOperationAlert.message("Couldn’t complete the file operation", informative: message)
         if viewMode == .disk {
             sunburst.showStatus(message)
         }
+        reloadAfterMutation(select: fileList.selectedItems.map(\.url))
+    }
+
+    private func cancelFileOperation() {
+        guard fileOperationInFlight else { return }
+        fileOperationCancellation.cancel()
+    }
+
+    private func runFileOperation<T>(
+        accessing urls: [URL],
+        showsProgress: Bool,
+        work: @escaping () async throws -> T,
+        onSuccess: @escaping (T) -> Void,
+        onFailure: ((Error) -> Void)? = nil
+    ) {
+        guard !fileOperationInFlight else { return }
+        fileOperationInFlight = true
+        fileOperationCancellation = IOCancellation()
+        scopedAccessURLs = FileOpening.startAccessing(urls)
+        if showsProgress {
+            let workItem = DispatchWorkItem { [weak self] in
+                guard let self, self.fileOperationInFlight else { return }
+                self.fileList.showFileOperationProgress(
+                    FileOperationProgress(
+                        verb: "Working",
+                        currentName: "",
+                        completedBytes: 0,
+                        totalBytes: 0,
+                        completedItems: 0,
+                        totalItems: 0
+                    )
+                )
+            }
+            fileOperationProgressWork = workItem
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: workItem)
+        }
+        Task { [weak self] in
+            guard let self else { return }
+            let result: Result<T, Error>
+            do {
+                result = .success(try await work())
+            } catch {
+                result = .failure(error)
+            }
+            DispatchQueue.main.async {
+                self.finishFileOperation()
+                switch result {
+                case .success(let value):
+                    onSuccess(value)
+                case .failure(let error):
+                    if let onFailure {
+                        onFailure(error)
+                    } else {
+                        self.presentOperationError(error)
+                    }
+                }
+            }
+        }
+    }
+
+    private func finishFileOperation() {
+        fileOperationProgressWork?.cancel()
+        fileOperationProgressWork = nil
+        fileList.hideFileOperationProgress()
+        FileOpening.stopAccessing(scopedAccessURLs)
+        scopedAccessURLs = []
+        fileOperationInFlight = false
+    }
+
+    private final class ConflictApplyAllBox: @unchecked Sendable {
+        var value: ConflictResolution?
+    }
+
+    /// Conflict alerts must run on the main thread. The transfer itself stays
+    /// on the volume queue and waits here for Keep Both, Replace, or Stop.
+    private static func conflictAnswer(name: String, applyToAllEnabled: Bool) -> (KeepBothReplaceStop, Bool) {
+        if Thread.isMainThread {
+            return FileOperationAlert.conflict(name: name, applyToAllEnabled: applyToAllEnabled)
+        }
+        var answer: (KeepBothReplaceStop, Bool) = (.stop, false)
+        DispatchQueue.main.sync {
+            answer = FileOperationAlert.conflict(name: name, applyToAllEnabled: applyToAllEnabled)
+        }
+        return answer
     }
 }

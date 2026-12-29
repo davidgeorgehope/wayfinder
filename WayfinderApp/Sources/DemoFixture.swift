@@ -62,4 +62,112 @@ struct UITestDirectoryReader: DirectoryReading {
         )
     }
 }
+
+/// UI-test backend that can delay, hang, or fail mutations so the window
+/// can be checked while a slow volume would otherwise freeze the main thread.
+final class UITestFileOperations: FileOperating {
+    var context = FileOperationContext()
+    private let inner = FileOperations()
+    private let delay: TimeInterval
+    private let hang: Bool
+    private let failure: FileOperationError?
+
+    init(delay: TimeInterval = 0, hang: Bool = false, failure: FileOperationError? = nil) {
+        self.delay = delay
+        self.hang = hang
+        self.failure = failure
+    }
+
+    static func make(arguments: [String]) -> FileOperating {
+        if arguments.contains("--hang-file-operations") {
+            return UITestFileOperations(hang: true)
+        }
+        if arguments.contains("--slow-file-operations") {
+            return UITestFileOperations(delay: 1.6)
+        }
+        if arguments.contains("--file-operation-permission-denied") {
+            return UITestFileOperations(failure: .permissionDenied(URL(fileURLWithPath: "/Locked/Secret.txt")))
+        }
+        if arguments.contains("--file-operation-volume-gone") {
+            return UITestFileOperations(failure: .volumeGone(URL(fileURLWithPath: "/Volumes/MissingShare")))
+        }
+        return FileOperations()
+    }
+
+    private func prepare() throws {
+        inner.context = context
+        if hang {
+            while !context.cancellation.isCancelled {
+                Thread.sleep(forTimeInterval: 0.05)
+            }
+            throw FileOperationError.cancelled
+        }
+        if delay > 0 {
+            let deadline = Date().addingTimeInterval(delay)
+            while Date() < deadline {
+                try context.throwIfCancelled()
+                Thread.sleep(forTimeInterval: 0.05)
+            }
+        }
+        if let failure {
+            throw failure
+        }
+    }
+
+    func createUntitledFolder(in directory: URL) throws -> URL {
+        try prepare()
+        return try inner.createUntitledFolder(in: directory)
+    }
+
+    func createDirectory(at url: URL) throws {
+        try prepare()
+        try inner.createDirectory(at: url)
+    }
+
+    func rename(_ item: URL, to newName: String) throws -> URL {
+        try prepare()
+        return try inner.rename(item, to: newName)
+    }
+
+    func duplicate(_ items: [URL]) throws -> [URL] {
+        try prepare()
+        inner.context = context
+        return try inner.duplicate(items)
+    }
+
+    func trash(_ items: [URL]) throws -> [TrashRecord] {
+        try prepare()
+        return try inner.trash(items)
+    }
+
+    func restore(_ records: [TrashRecord]) throws {
+        try prepare()
+        try inner.restore(records)
+    }
+
+    func conflicts(for items: [URL], into destination: URL) throws -> [NameConflict] {
+        try inner.conflicts(for: items, into: destination)
+    }
+
+    func transfer(
+        _ items: [URL],
+        into destination: URL,
+        mode: TransferMode,
+        resolveConflict: (NameConflict) -> ConflictResolution
+    ) throws -> TransferOutcome {
+        try prepare()
+        inner.context = context
+        return try inner.transfer(items, into: destination, mode: mode, resolveConflict: resolveConflict)
+    }
+
+    func removeCreated(_ urls: [URL]) throws {
+        try prepare()
+        try inner.removeCreated(urls)
+    }
+
+    func undoTransfer(_ results: [TransferItemResult]) throws {
+        try prepare()
+        try inner.undoTransfer(results)
+    }
+}
 #endif
