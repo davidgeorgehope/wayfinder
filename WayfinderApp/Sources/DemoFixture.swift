@@ -90,9 +90,7 @@ final class UITestFileOperations: FileOperating {
             return UITestFileOperations(delay: 1.6)
         }
         if arguments.contains("--slow-chunk-copy") {
-            let operations = FileOperations()
-            operations.copyChunkDelay = 0.12
-            return operations
+            return BlockingCopyFileOperations()
         }
         if arguments.contains("--file-operation-permission-denied") {
             return UITestFileOperations(failure: .permissionDenied(URL(fileURLWithPath: "/Locked/Secret.txt")))
@@ -177,6 +175,102 @@ final class UITestFileOperations: FileOperating {
     func undoTransfer(_ results: [TransferItemResult]) throws {
         try prepare()
         try inner.undoTransfer(results)
+    }
+}
+
+/// UI-test copy that writes a partial destination, then waits until Cancel
+/// or a long timeout. Size and chunk delay are not reliable on a fast CI disk.
+final class BlockingCopyFileOperations: FileOperating {
+    var context = FileOperationContext()
+    private let inner = FileOperations()
+    private let timeout: TimeInterval = 30
+
+    func createUntitledFolder(in directory: URL) throws -> URL {
+        inner.context = context
+        return try inner.createUntitledFolder(in: directory)
+    }
+
+    func createDirectory(at url: URL) throws {
+        inner.context = context
+        try inner.createDirectory(at: url)
+    }
+
+    func rename(_ item: URL, to newName: String) throws -> URL {
+        inner.context = context
+        return try inner.rename(item, to: newName)
+    }
+
+    func duplicate(_ items: [URL]) throws -> [URL] {
+        inner.context = context
+        var created: [URL] = []
+        for item in items {
+            let parent = item.deletingLastPathComponent()
+            let name = FileNameRules.duplicateName(
+                for: item.lastPathComponent,
+                isDirectory: false,
+                existing: (try? inner.existingNames(in: parent)) ?? []
+            )
+            let destination = parent.appendingPathComponent(name)
+            try blockAfterPartialWrite(from: item, to: destination)
+            created.append(destination)
+        }
+        return created
+    }
+
+    func trash(_ items: [URL]) throws -> [TrashRecord] {
+        inner.context = context
+        return try inner.trash(items)
+    }
+
+    func restore(_ records: [TrashRecord]) throws {
+        inner.context = context
+        try inner.restore(records)
+    }
+
+    func conflicts(for items: [URL], into destination: URL) throws -> [NameConflict] {
+        try inner.conflicts(for: items, into: destination)
+    }
+
+    func transfer(
+        _ items: [URL],
+        into destination: URL,
+        mode: TransferMode,
+        resolveConflict: (NameConflict) -> ConflictResolution
+    ) throws -> TransferOutcome {
+        inner.context = context
+        var completed: [TransferItemResult] = []
+        for item in items {
+            let target = destination.appendingPathComponent(item.lastPathComponent)
+            try blockAfterPartialWrite(from: item, to: target)
+            completed.append(TransferItemResult(source: item, destination: target, mode: mode))
+        }
+        return TransferOutcome(completed: completed, stopped: false)
+    }
+
+    func removeCreated(_ urls: [URL]) throws {
+        inner.context = context
+        try inner.removeCreated(urls)
+    }
+
+    func undoTransfer(_ results: [TransferItemResult]) throws {
+        inner.context = context
+        try inner.undoTransfer(results)
+    }
+
+    private func blockAfterPartialWrite(from source: URL, to destination: URL) throws {
+        try context.throwIfCancelled()
+        let data = (try? Data(contentsOf: source)) ?? Data()
+        let partial = data.prefix(max(1, min(data.count, 64 * 1024)))
+        try Data(partial).write(to: destination)
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if context.cancellation.isCancelled {
+                try? FileManager.default.removeItem(at: destination)
+                throw FileOperationError.cancelled
+            }
+            Thread.sleep(forTimeInterval: 0.05)
+        }
+        try data.write(to: destination)
     }
 }
 #endif

@@ -379,13 +379,24 @@ final class FileOperationsUITests: XCTestCase {
         let edit = app.menuBars.menuBarItems["Edit"]
         XCTAssertTrue(edit.waitForExistence(timeout: 4))
         edit.click()
-        let undo = app.menuItems[undoTitle]
-        let redo = app.menuItems[redoTitle]
+        // A disabled Undo item is titled "Undo", not "Undo Duplicate". Match the
+        // stable undo:/redo: identifiers and wait for the enabled state.
+        let undo = app.menuItems.matching(NSPredicate(format: "identifier == %@", "undo:")).firstMatch
+        let redo = app.menuItems.matching(NSPredicate(format: "identifier == %@", "redo:")).firstMatch
         XCTAssertTrue(undo.waitForExistence(timeout: 4), app.debugDescription)
         XCTAssertTrue(redo.waitForExistence(timeout: 4), app.debugDescription)
-        XCTAssertEqual(undo.isEnabled, undoEnabled, "\(undoTitle) enabled=\(undo.isEnabled)")
-        XCTAssertEqual(redo.isEnabled, redoEnabled, "\(redoTitle) enabled=\(redo.isEnabled)")
+        XCTAssertTrue(waitForEnabled(undo, undoEnabled), "\(undoTitle) enabled=\(undo.isEnabled). \(app.debugDescription)")
+        XCTAssertTrue(waitForEnabled(redo, redoEnabled), "\(redoTitle) enabled=\(redo.isEnabled). \(app.debugDescription)")
+        if redoEnabled {
+            XCTAssertEqual(redo.title, redoTitle)
+        }
         app.typeKey(.escape, modifierFlags: [])
+    }
+
+    private func waitForEnabled(_ element: XCUIElement, _ enabled: Bool) -> Bool {
+        let matched = NSPredicate(format: "enabled == %@", NSNumber(value: enabled))
+        let expectation = XCTNSPredicateExpectation(predicate: matched, object: element)
+        return XCTWaiter().wait(for: [expectation], timeout: 4) == .completed
     }
 
     private func dismissAlert() {
