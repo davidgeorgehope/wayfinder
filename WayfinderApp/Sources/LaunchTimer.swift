@@ -22,4 +22,5 @@ enum LaunchTimer {
 
 extension Notification.Name {
     static let wayfinderViewSettingsChanged = Notification.Name("wayfinder.viewSettingsChanged")
+    static let wayfinderFolderAccessChanged = Notification.Name("wayfinder.folderAccessChanged")
 }

@@ -46,11 +46,19 @@ public protocol FileAccess: AnyObject {
     func folderExists(at url: URL) async -> Bool
     func accessStatus(for url: URL) -> AccessStatus
     func grant(_ url: URL) throws
+    /// Folders the user has granted, excluding always-readable roots such as the app container.
+    func grantedLocations() -> [URL]
+    /// Drops a persisted grant. No-op when `url` is not one of `grantedLocations()`.
+    func revoke(_ url: URL)
     @discardableResult
     func restorePersistedAccess() -> RestoreReport
 }
 
 extension FileAccess {
+    public func grantedLocations() -> [URL] { [] }
+
+    public func revoke(_ url: URL) {}
+
     public func contents(of url: URL, includingHidden: Bool) async throws -> [DirectoryItem] {
         try await contents(of: url, includingHidden: includingHidden, cancellation: IOCancellation())
     }

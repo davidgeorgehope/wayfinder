@@ -163,13 +163,13 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         revealFirstRowBelowHeader(force: true)
     }
 
-    func showGrant(title: String, message: String) {
+    func showGrant(title: String, message: String, buttonTitle: String = "Grant Folder Access…") {
         state = .grant
         stopSpinner()
         items = []
         tableView.reloadData()
         publishListOrder()
-        grantView.configure(title: title, message: message)
+        grantView.configure(title: title, message: message, buttonTitle: buttonTitle)
         grantView.isHidden = false
         locationStatus.isHidden = true
         scrollView.isHidden = true
