@@ -11,7 +11,7 @@ This is the archive and export path for a Mac App Store build. It does not uploa
 
 The Release Team ID is `4P2629648N` in `DEVELOPMENT_TEAM` (`project.yml` and the checked-in Xcode project) and in `teamID` in [`ExportOptions.plist`](../ExportOptions.plist).
 
-CI keeps building unsigned/ad hoc. The workflow overrides Release signing back to Manual / `-` and `DEVELOPMENT_TEAM=""` so the macos-15 runner does not need a development team, then checks that the signed Release app contains only:
+CI keeps building unsigned/ad hoc. The workflow overrides Release signing back to Manual / `-` and `DEVELOPMENT_TEAM=""` so the CI runner does not need a development team, then checks that the signed Release app contains only:
 
 - `com.apple.security.app-sandbox`
 - `com.apple.security.files.user-selected.read-write`

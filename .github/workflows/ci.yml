@@ -5,26 +5,78 @@ on:
   push:
     branches:
       - main
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: Runner for the build-and-test job
+        type: choice
+        options:
+          - mini
+          - hosted
+        default: mini
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   macos:
     name: Build and test
     # GitHub retired the macos-14 runner image on 2026-11-02.
-    # The app still deploys to macOS 14; the job runs on the macos-15 image.
-    runs-on: macos-15
-    timeout-minutes: 30
+    # The app still deploys to macOS 14. Pull requests and pushes to main use
+    # the self-hosted mini; a manual run can still target macos-15.
+    runs-on: ${{ fromJSON((github.event_name == 'workflow_dispatch' && inputs.runner == 'hosted') && '"macos-15"' || '["self-hosted", "macOS", "ARM64", "wayfinder-mini"]') }}
+    timeout-minutes: 60
     steps:
       - name: Check out
         uses: actions/checkout@v4
 
+      - name: Prepare self-hosted mini
+        if: runner.environment == 'self-hosted'
+        run: |
+          set -euo pipefail
+          if [ ! -d /Volumes/Work ]; then
+            echo "::error title=Work volume missing::/Volumes/Work is not mounted. Mini CI must keep DerivedData, caches, and result bundles off the internal disk."
+            exit 1
+          fi
+          if [ ! -d /Volumes/Work/Xcode.app/Contents/Developer ]; then
+            echo "::error title=Xcode missing::Xcode was not found at /Volumes/Work/Xcode.app."
+            exit 1
+          fi
+
+          CI_ROOT=/Volumes/Work/wayfinder-ci
+          mkdir -p \
+            "$CI_ROOT/DerivedData" \
+            "$CI_ROOT/Results" \
+            "$CI_ROOT/SourcePackages" \
+            "$CI_ROOT/PackageCache" \
+            "$CI_ROOT/ModuleCache"
+
+          # Drop leftover result bundles from earlier runs. Keep DerivedData and caches.
+          find "$CI_ROOT/Results" -mindepth 1 -maxdepth 1 -name '*.xcresult' -exec rm -rf {} +
+
+          {
+            echo "DEVELOPER_DIR=/Volumes/Work/Xcode.app/Contents/Developer"
+            echo "DERIVED_DATA_PATH=$CI_ROOT/DerivedData"
+            echo "RESULT_BUNDLE_PATH=$CI_ROOT/Results/Wayfinder-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.xcresult"
+            echo "CLANG_MODULE_CACHE_PATH=$CI_ROOT/ModuleCache"
+            echo "SOURCE_PACKAGES_PATH=$CI_ROOT/SourcePackages"
+            echo "PACKAGE_CACHE_PATH=$CI_ROOT/PackageCache"
+          } >> "$GITHUB_ENV"
+          echo "/opt/homebrew/bin" >> "$GITHUB_PATH"
+
+          export DEVELOPER_DIR=/Volumes/Work/Xcode.app/Contents/Developer
+          xcodebuild -version
+          swift --version
+          if [ -x /opt/homebrew/bin/xcodegen ]; then
+            /opt/homebrew/bin/xcodegen --version
+          fi
+
       - name: Select Xcode
+        if: runner.environment != 'self-hosted'
         run: |
           set -euo pipefail
           for app in \
@@ -47,23 +99,58 @@ jobs:
           xcodebuild -version
           swift --version
 
+      - name: Set hosted CI paths
+        if: runner.environment != 'self-hosted'
+        run: |
+          set -euo pipefail
+          {
+            echo "DERIVED_DATA_PATH=DerivedData"
+            echo "RESULT_BUNDLE_PATH=${GITHUB_WORKSPACE}/WayfinderTests.xcresult"
+          } >> "$GITHUB_ENV"
+
       - name: Give the window a wide enough screen
+        if: runner.environment != 'self-hosted'
         run: swift scripts/ci-screen.swift
 
       - name: Build and test
         run: |
-          set -o pipefail
-          xcodebuild test \
-            -project Wayfinder.xcodeproj \
-            -scheme Wayfinder \
-            -destination 'platform=macOS' \
-            -derivedDataPath DerivedData \
-            CODE_SIGN_STYLE=Manual \
-            CODE_SIGN_IDENTITY="-" \
-            CODE_SIGNING_ALLOWED=YES \
-            CODE_SIGNING_REQUIRED=YES \
-            DEVELOPMENT_TEAM="" \
-            ENABLE_HARDENED_RUNTIME=NO
+          set -euo pipefail
+          set +e
+          if [ "${RUNNER_ENVIRONMENT}" = "self-hosted" ]; then
+            xcodebuild test \
+              -project Wayfinder.xcodeproj \
+              -scheme Wayfinder \
+              -destination 'platform=macOS' \
+              -derivedDataPath "$DERIVED_DATA_PATH" \
+              -resultBundlePath "$RESULT_BUNDLE_PATH" \
+              -clonedSourcePackagesDirPath "$SOURCE_PACKAGES_PATH" \
+              -packageCachePath "$PACKAGE_CACHE_PATH" \
+              CODE_SIGN_STYLE=Manual \
+              CODE_SIGN_IDENTITY="-" \
+              CODE_SIGNING_ALLOWED=YES \
+              CODE_SIGNING_REQUIRED=YES \
+              DEVELOPMENT_TEAM="" \
+              ENABLE_HARDENED_RUNTIME=NO
+          else
+            xcodebuild test \
+              -project Wayfinder.xcodeproj \
+              -scheme Wayfinder \
+              -destination 'platform=macOS' \
+              -derivedDataPath "$DERIVED_DATA_PATH" \
+              -resultBundlePath "$RESULT_BUNDLE_PATH" \
+              CODE_SIGN_STYLE=Manual \
+              CODE_SIGN_IDENTITY="-" \
+              CODE_SIGNING_ALLOWED=YES \
+              CODE_SIGNING_REQUIRED=YES \
+              DEVELOPMENT_TEAM="" \
+              ENABLE_HARDENED_RUNTIME=NO
+          fi
+          status=$?
+          set -e
+          if [ "$status" -ne 0 ]; then
+            echo "::error title=xcodebuild test failed::xcodebuild test exited with status ${status}"
+            exit "$status"
+          fi
 
       - name: Check Release source entitlements
         run: |
@@ -73,18 +160,45 @@ jobs:
       - name: Build Release and check signed entitlements
         run: |
           set -euo pipefail
-          xcodebuild build \
-            -project Wayfinder.xcodeproj \
-            -scheme Wayfinder \
-            -configuration Release \
-            -destination 'platform=macOS' \
-            -derivedDataPath DerivedData \
-            CODE_SIGN_STYLE=Manual \
-            CODE_SIGN_IDENTITY="-" \
-            CODE_SIGNING_ALLOWED=YES \
-            CODE_SIGNING_REQUIRED=YES \
-            DEVELOPMENT_TEAM="" \
-            ENABLE_HARDENED_RUNTIME=YES \
-            CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO
+          if [ "${RUNNER_ENVIRONMENT}" = "self-hosted" ]; then
+            xcodebuild build \
+              -project Wayfinder.xcodeproj \
+              -scheme Wayfinder \
+              -configuration Release \
+              -destination 'platform=macOS' \
+              -derivedDataPath "$DERIVED_DATA_PATH" \
+              -clonedSourcePackagesDirPath "$SOURCE_PACKAGES_PATH" \
+              -packageCachePath "$PACKAGE_CACHE_PATH" \
+              CODE_SIGN_STYLE=Manual \
+              CODE_SIGN_IDENTITY="-" \
+              CODE_SIGNING_ALLOWED=YES \
+              CODE_SIGNING_REQUIRED=YES \
+              DEVELOPMENT_TEAM="" \
+              ENABLE_HARDENED_RUNTIME=YES \
+              CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO
+          else
+            xcodebuild build \
+              -project Wayfinder.xcodeproj \
+              -scheme Wayfinder \
+              -configuration Release \
+              -destination 'platform=macOS' \
+              -derivedDataPath "$DERIVED_DATA_PATH" \
+              CODE_SIGN_STYLE=Manual \
+              CODE_SIGN_IDENTITY="-" \
+              CODE_SIGNING_ALLOWED=YES \
+              CODE_SIGNING_REQUIRED=YES \
+              DEVELOPMENT_TEAM="" \
+              ENABLE_HARDENED_RUNTIME=YES \
+              CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO
+          fi
           python3 scripts/check_release_entitlements.py \
-            --app DerivedData/Build/Products/Release/Wayfinder.app
+            --app "$DERIVED_DATA_PATH/Build/Products/Release/Wayfinder.app"
+
+      - name: Upload xcresult
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xcresult-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ env.RESULT_BUNDLE_PATH }}
+          retention-days: 5
+          if-no-files-found: warn
