@@ -39,6 +39,9 @@ final class FileOperationsUITests: XCTestCase {
         XCTAssertTrue(row("Notes.txt").waitForExistence(timeout: 8))
         app.typeKey("z", modifierFlags: [.command, .shift])
         XCTAssertTrue(waitForAbsence(row("Notes.txt"), timeout: 8))
+        app.typeKey("z", modifierFlags: .command)
+        XCTAssertTrue(row("Notes.txt").waitForExistence(timeout: 8))
+        assertEditMenu(undoEnabled: false, redoEnabled: true, undoTitle: "Undo Move to Trash", redoTitle: "Redo Move to Trash")
     }
 
     func testContextMenuOnRowAndEmptyArea() {
@@ -259,6 +262,9 @@ final class FileOperationsUITests: XCTestCase {
         app.typeKey("z", modifierFlags: [.command, .shift])
         XCTAssertTrue(row("Notes copy.txt").waitForExistence(timeout: 8))
         XCTAssertTrue(waitForSelection("Notes copy.txt", timeout: 4), selection())
+        app.typeKey("z", modifierFlags: .command)
+        XCTAssertTrue(waitForAbsence(row("Notes copy.txt"), timeout: 8))
+        assertEditMenu(undoEnabled: false, redoEnabled: true, undoTitle: "Undo Duplicate", redoTitle: "Redo Duplicate")
     }
 
     func testRenameCollisionShowsTheExistingName() {
@@ -367,6 +373,19 @@ final class FileOperationsUITests: XCTestCase {
 
     private func alertText(containing fragment: String) -> XCUIElement {
         app.staticTexts.matching(NSPredicate(format: "value CONTAINS[c] %@ OR label CONTAINS[c] %@", fragment, fragment)).firstMatch
+    }
+
+    private func assertEditMenu(undoEnabled: Bool, redoEnabled: Bool, undoTitle: String, redoTitle: String) {
+        let edit = app.menuBars.menuBarItems["Edit"]
+        XCTAssertTrue(edit.waitForExistence(timeout: 4))
+        edit.click()
+        let undo = app.menuItems[undoTitle]
+        let redo = app.menuItems[redoTitle]
+        XCTAssertTrue(undo.waitForExistence(timeout: 4), app.debugDescription)
+        XCTAssertTrue(redo.waitForExistence(timeout: 4), app.debugDescription)
+        XCTAssertEqual(undo.isEnabled, undoEnabled, "\(undoTitle) enabled=\(undo.isEnabled)")
+        XCTAssertEqual(redo.isEnabled, redoEnabled, "\(redoTitle) enabled=\(redo.isEnabled)")
+        app.typeKey(.escape, modifierFlags: [])
     }
 
     private func dismissAlert() {

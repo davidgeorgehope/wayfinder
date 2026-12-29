@@ -1549,11 +1549,22 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
             return
         }
         let removingCurrent = urls.contains { $0.representsSameLocation(as: history.current.url) }
+        let reversing = window?.undoManager?.isUndoing == true || window?.undoManager?.isRedoing == true
+        let result = UndoResultBox<[TrashRecord]>()
+        if reversing {
+            registerUndoInverse("Move to Trash") { target in
+                guard let records = result.value else { return }
+                target.restoreTrash(records)
+            }
+        }
         runFileOperation(accessing: urls, showsProgress: urls.count > 1) {
             try await self.fileOperations.trash(urls, cancellation: self.fileOperationCancellation)
         } onSuccess: { records in
-            self.registerUndoInverse("Move to Trash") { target in
-                target.restoreTrash(records)
+            result.value = records
+            if !reversing {
+                self.registerUndoInverse("Move to Trash") { target in
+                    target.restoreTrash(records)
+                }
             }
             for url in urls {
                 self.diskScanner.invalidate(url.deletingLastPathComponent())
@@ -1732,6 +1743,14 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
 
     private func redoDuplicate(originals: [URL]) {
         guard !fileOperationInFlight else { return }
+        let reversing = window?.undoManager?.isUndoing == true || window?.undoManager?.isRedoing == true
+        let result = UndoResultBox<[URL]>()
+        if reversing {
+            registerUndoInverse("Duplicate") { target in
+                guard let copies = result.value else { return }
+                target.undoDuplicate(originals: originals, copies: copies)
+            }
+        }
         runFileOperation(accessing: originals, showsProgress: true) {
             try await self.fileOperations.duplicate(
                 originals,
@@ -1743,9 +1762,16 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
                 }
             )
         } onSuccess: { created in
-            self.registerDuplicateUndo(originals: originals, copies: created)
+            result.value = created
+            if !reversing {
+                self.registerDuplicateUndo(originals: originals, copies: created)
+            }
             self.reloadAfterMutation(select: created)
         }
+    }
+
+    private final class UndoResultBox<T>: @unchecked Sendable {
+        var value: T?
     }
 
     private func contextMenu(for item: DirectoryItem?) -> NSMenu {
