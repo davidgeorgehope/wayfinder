@@ -13,10 +13,27 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
     var onDrop: (([URL], URL, Bool) -> Void)?
 
     private let outline = NSOutlineView()
+    private let homeButton = NSButton()
+    private var homePlace: SidebarPlace?
     private var sections: [SidebarSection] = []
     private var suppressSelection = false
+    private var homeSelected = false
 
     override func loadView() {
+        let root = NSView()
+        homeButton.bezelStyle = .recessed
+        homeButton.isBordered = false
+        homeButton.imagePosition = .imageLeading
+        homeButton.imageHugsTitle = true
+        homeButton.alignment = .left
+        homeButton.font = .systemFont(ofSize: 13, weight: .semibold)
+        homeButton.target = self
+        homeButton.action = #selector(homeClicked)
+        homeButton.setAccessibilityIdentifier("sidebar.Home")
+        homeButton.setAccessibilityLabel("Home")
+        homeButton.identifier = NSUserInterfaceItemIdentifier("sidebar.Home")
+        homeButton.translatesAutoresizingMaskIntoConstraints = false
+
         let scroll = NSScrollView()
         outline.setAccessibilityIdentifier("sidebar")
         outline.identifier = NSUserInterfaceItemIdentifier("sidebar")
@@ -36,12 +53,35 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
         scroll.drawsBackground = false
-        view = scroll
+        scroll.translatesAutoresizingMaskIntoConstraints = false
+
+        root.addSubview(homeButton)
+        root.addSubview(scroll)
+        NSLayoutConstraint.activate([
+            homeButton.topAnchor.constraint(equalTo: root.topAnchor, constant: 8),
+            homeButton.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 10),
+            homeButton.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -8),
+            homeButton.heightAnchor.constraint(equalToConstant: 28),
+            scroll.topAnchor.constraint(equalTo: homeButton.bottomAnchor, constant: 4),
+            scroll.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            scroll.bottomAnchor.constraint(equalTo: root.bottomAnchor)
+        ])
+        view = root
     }
 
     func setPlaces(_ places: [SidebarPlace], volumes: [(name: String, url: URL)]) {
+        homePlace = places.first(where: { $0.accessibilityIdentifier == "sidebar.Home" })
+        if let homePlace {
+            homeButton.title = homePlace.title
+            homeButton.image = NSImage(systemSymbolName: homePlace.symbol, accessibilityDescription: homePlace.title)
+            homeButton.isHidden = false
+        } else {
+            homeButton.isHidden = true
+        }
+        let remaining = places.filter { $0.accessibilityIdentifier != "sidebar.Home" }
         let placeSection = SidebarSection(title: "Places")
-        placeSection.rows = places.map {
+        placeSection.rows = remaining.map {
             SidebarRow(title: $0.title, symbol: $0.symbol, url: $0.url, accessibilityIdentifier: $0.accessibilityIdentifier)
         }
         sections = [placeSection]
@@ -56,15 +96,26 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         for section in sections {
             outline.expandItem(section)
         }
+        refreshHomeAppearance()
     }
 
     func select(url: URL?) {
         suppressSelection = true
         defer { suppressSelection = false }
         guard let url else {
+            homeSelected = false
+            refreshHomeAppearance()
             outline.deselectAll(nil)
             return
         }
+        if let homePlace, homePlace.url.representsSameLocation(as: url) {
+            homeSelected = true
+            refreshHomeAppearance()
+            outline.deselectAll(nil)
+            return
+        }
+        homeSelected = false
+        refreshHomeAppearance()
         for section in sections {
             for row in section.rows where row.url.representsSameLocation(as: url) {
                 let index = outline.row(forItem: row)
@@ -111,7 +162,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
             ?? makeRowCell()
         cell.textField?.stringValue = row.title
         cell.imageView?.image = NSImage(systemSymbolName: row.symbol, accessibilityDescription: row.title)
-        cell.imageView?.contentTintColor = row.accessibilityIdentifier == "sidebar.Home" ? .controlAccentColor : .secondaryLabelColor
+        cell.imageView?.contentTintColor = .secondaryLabelColor
         cell.setAccessibilityIdentifier(row.accessibilityIdentifier)
         cell.setAccessibilityLabel(row.title)
         cell.textField?.setAccessibilityIdentifier(row.accessibilityIdentifier)
@@ -133,6 +184,8 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         guard !suppressSelection else { return }
         let index = outline.selectedRow
         guard index >= 0, let row = outline.item(atRow: index) as? SidebarRow else { return }
+        homeSelected = false
+        refreshHomeAppearance()
         onSelect?(row.url)
     }
 
@@ -157,6 +210,19 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         guard !urls.isEmpty else { return false }
         onDrop?(urls, row.url, DragPasteboard.wantsCopy(info))
         return true
+    }
+
+    @objc private func homeClicked() {
+        guard let homePlace else { return }
+        homeSelected = true
+        refreshHomeAppearance()
+        outline.deselectAll(nil)
+        onSelect?(homePlace.url)
+    }
+
+    private func refreshHomeAppearance() {
+        homeButton.contentTintColor = homeSelected ? .controlAccentColor : .labelColor
+        homeButton.state = homeSelected ? .on : .off
     }
 
     private func makeRowCell() -> NSTableCellView {

@@ -18,6 +18,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Real `/Users/<name>` home. `NSHomeDirectory()` is the sandbox container.
     private var homeURL = RealHomeDirectory.resolve()
     private var settings = ViewSettingsStore(store: UserDefaultsKeyValueStore())
+    private var shortcuts = NavigationShortcutStore(store: UserDefaultsKeyValueStore())
     private var windows: [MainWindowController] = []
     private var settingsWindow: NSWindow?
     /// Shared so Cut in one window can Paste in another.
@@ -28,6 +29,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard !shouldSkipInterface else { return }
         configureServices()
         MainMenu.install()
+        MainMenu.apply(shortcuts)
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(navigationShortcutsChanged),
+            name: .wayfinderNavigationShortcutsChanged,
+            object: nil
+        )
+    }
+
+    @objc private func navigationShortcutsChanged() {
+        MainMenu.apply(shortcuts)
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -62,11 +74,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func showSettings(_ sender: Any?) {
         if settingsWindow == nil {
             guard let fileAccess else { return }
-            let host = NSHostingController(rootView: SettingsView(store: settings, fileAccess: fileAccess, homeURL: homeURL))
+            let host = NSHostingController(
+                rootView: SettingsView(
+                    store: settings,
+                    shortcuts: shortcuts,
+                    fileAccess: fileAccess,
+                    homeURL: homeURL
+                )
+            )
             let window = NSWindow(contentViewController: host)
             window.title = "Settings"
             window.styleMask = [.titled, .closable]
-            window.setContentSize(NSSize(width: 500, height: 600))
+            window.setContentSize(NSSize(width: 500, height: 720))
             window.setAccessibilityIdentifier("settings.window")
             window.isReleasedWhenClosed = false
             settingsWindow = window
@@ -82,6 +101,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         alert.informativeText = """
         Back and Forward: ⌥← and ⌥→, or ⌘[ and ⌘]. Side mouse buttons do the same.
         Up to the enclosing folder: ⌥↑ or ⌘↑.
+        Settings ▸ Navigation shortcuts can rebind those keys.
         Open the selection: Return or ⌥↓. Settings can set Return to rename instead.
         Rename: F2, Edit ▸ Rename, or the context menu. New Folder: ⌘⇧N. Duplicate: ⌘D. Move to Trash: ⌘⌫.
         Cut files: ⌘X (items dim until you paste). Copy: ⌘C. Paste: ⌘V moves a cut and copies a copy. ⌘⌥V always moves. Escape cancels a pending cut.
@@ -106,8 +126,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         #if DEBUG
         if arguments.contains("--ui-testing") {
             homeURL = (try? DemoFixture.makeHome()) ?? FileManager.default.temporaryDirectory
-            fileAccess = DirectFileAccess()
-            settings = isolatedSettings(reset: !arguments.contains("--keep-view-settings"))
+            fileAccess = DirectFileAccess(
+                listing: ResponsiveDirectoryListing(reader: UITestDirectoryReader())
+            )
+            let isolated = isolatedDefaults(reset: !arguments.contains("--keep-view-settings"))
+            settings = ViewSettingsStore(store: UserDefaultsKeyValueStore(defaults: isolated))
+            shortcuts = NavigationShortcutStore(store: UserDefaultsKeyValueStore(defaults: isolated))
             return
         }
         if arguments.contains("--fresh-access") {
@@ -117,7 +141,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 coder: SecurityScopedBookmarkCoder(),
                 alwaysAllowedRoots: []
             )
-            settings = isolatedSettings(reset: true)
+            let isolated = isolatedDefaults(reset: true)
+            settings = ViewSettingsStore(store: UserDefaultsKeyValueStore(defaults: isolated))
+            shortcuts = NavigationShortcutStore(store: UserDefaultsKeyValueStore(defaults: isolated))
             return
         }
         #endif
@@ -128,6 +154,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             alwaysAllowedRoots: sandboxContainerRoots()
         )
         settings = ViewSettingsStore(store: UserDefaultsKeyValueStore())
+        shortcuts = NavigationShortcutStore(store: UserDefaultsKeyValueStore())
     }
 
     private func openNewWindow(awaitingAccessRestore: Bool) {
@@ -136,6 +163,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             fileAccess: fileAccess,
             homeURL: homeURL,
             settings: settings,
+            shortcuts: shortcuts,
             clipboard: fileClipboard
         )
         controller.onClose = { [weak self, weak controller] in
@@ -146,13 +174,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         controller.start(awaitingAccessRestore: awaitingAccessRestore)
     }
 
-    private func isolatedSettings(reset: Bool) -> ViewSettingsStore {
+    private func isolatedDefaults(reset: Bool) -> UserDefaults {
         let name = "wayfinder.uitest"
         let defaults = UserDefaults(suiteName: name) ?? .standard
         if reset {
             defaults.removePersistentDomain(forName: name)
         }
-        return ViewSettingsStore(store: UserDefaultsKeyValueStore(defaults: defaults))
+        return defaults
     }
 
     private func makeBookmarkPersistence() -> BookmarkPersistence {

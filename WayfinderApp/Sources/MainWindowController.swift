@@ -19,6 +19,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
     private let fileAccess: FileAccess
     private let homeURL: URL
     private let settings: ViewSettingsStore
+    private let shortcuts: NavigationShortcutStore
     private let history: NavigationHistory
     private let pathResolver: PathResolver
     private let toolbarController = NavigationToolbarController()
@@ -56,11 +57,18 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
     private static let frameAutosaveName = "wayfinder.main.v2"
     private static let splitAutosaveName = "wayfinder.split.v2"
 
-    init(fileAccess: FileAccess, homeURL: URL, settings: ViewSettingsStore, clipboard: FileClipboard = FileClipboard()) {
+    init(
+        fileAccess: FileAccess,
+        homeURL: URL,
+        settings: ViewSettingsStore,
+        shortcuts: NavigationShortcutStore = NavigationShortcutStore(store: InMemoryKeyValueStore()),
+        clipboard: FileClipboard = FileClipboard()
+    ) {
         let canonicalHome = homeURL.canonicalForNavigation
         self.fileAccess = fileAccess
         self.homeURL = canonicalHome
         self.settings = settings
+        self.shortcuts = shortcuts
         self.clipboard = clipboard
         history = NavigationHistory(current: NavigationSnapshot(url: canonicalHome))
         pathResolver = PathResolver(homeDirectory: canonicalHome)
@@ -316,6 +324,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
         monitors.removeAll()
         NSWorkspace.shared.notificationCenter.removeObserver(self)
         NotificationCenter.default.removeObserver(self)
+        DistributedNotificationCenter.default().removeObserver(window as Any)
         onClose?()
     }
 
@@ -447,6 +456,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
         if let wayfinderWindow = window as? WayfinderWindow {
             wayfinderWindow.onSideBack = { [weak self] in self?.goBack(nil) }
             wayfinderWindow.onSideForward = { [weak self] in self?.goForward(nil) }
+            wayfinderWindow.installUITestSideButtonMonitor()
         }
     }
 
@@ -570,20 +580,15 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
         let raw = event.characters ?? ""
         let editing = window?.firstResponder is NSTextView
 
-        if chars == "l", flags == .command || flags == .control {
-            beginPathEditing(nil)
-            return nil
-        }
-        if chars == "[", flags == .command {
-            goBack(nil)
-            return nil
-        }
-        if chars == "]", flags == .command {
-            goForward(nil)
-            return nil
-        }
-        if event.specialKey == .upArrow, flags == .command {
-            goUp(nil)
+        if let chord = KeyChord(event: event), let action = shortcuts.action(matching: chord) {
+            if action == .editPath {
+                beginPathEditing(nil)
+                return nil
+            }
+            if editing, !chord.command {
+                return event
+            }
+            performNavigation(action)
             return nil
         }
         // Escape is key code 53. NSEvent.SpecialKey has no escape case.
@@ -602,30 +607,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
             cancelPendingCut()
             return nil
         }
-        if let key = event.specialKey, flags == .option {
-            if key == .leftArrow {
-                goBack(nil)
-                return nil
-            }
-            if key == .rightArrow {
-                goForward(nil)
-                return nil
-            }
-            if key == .upArrow {
-                goUp(nil)
-                return nil
-            }
-            if key == .downArrow {
-                openSelected(nil)
-                return nil
-            }
-        }
         if chars == "n", flags == [.command, .shift] {
             newFolder(nil)
-            return nil
-        }
-        if chars == "h", flags == [.command, .shift] {
-            goHome(nil)
             return nil
         }
         if (chars == "." || raw == ">"), flags == [.command, .shift] {
@@ -907,19 +890,53 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
         Task { [weak self] in
             guard let self else { return }
             let folder = await self.fileAccess.folderExists(at: url)
+            var isDirectory: ObjCBool = false
+            let exists = FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory)
+            let fileExists = exists && !isDirectory.boolValue
+            let outcome = PathSubmission.outcome(
+                resolved: url,
+                access: self.fileAccess.accessStatus(for: url),
+                folderExists: folder,
+                fileExists: fileExists
+            )
             DispatchQueue.main.async {
-                if folder || VolumePath.isExternal(url) {
-                    self.openFolder(url)
-                    return
+                switch outcome {
+                case .openFolder(let destination), .requestGrant(let destination):
+                    self.openFolder(destination)
+                case .openFile(let file):
+                    self.breadcrumb.show(
+                        segments: self.pathResolver.breadcrumbSegments(for: self.history.current.url),
+                        currentURL: self.history.current.url,
+                        resolver: self.pathResolver
+                    )
+                    _ = FileOpening.open(file)
+                    self.fileList.focusList()
+                case .missing:
+                    self.breadcrumb.show(
+                        segments: self.pathResolver.breadcrumbSegments(for: self.history.current.url),
+                        currentURL: self.history.current.url,
+                        resolver: self.pathResolver
+                    )
+                    self.fileList.focusList()
                 }
-                self.breadcrumb.show(
-                    segments: self.pathResolver.breadcrumbSegments(for: self.history.current.url),
-                    currentURL: self.history.current.url,
-                    resolver: self.pathResolver
-                )
-                _ = FileOpening.open(url)
-                self.fileList.focusList()
             }
+        }
+    }
+
+    private func performNavigation(_ action: NavigationAction) {
+        switch action {
+        case .back:
+            goBack(nil)
+        case .forward:
+            goForward(nil)
+        case .up:
+            goUp(nil)
+        case .home:
+            goHome(nil)
+        case .editPath:
+            beginPathEditing(nil)
+        case .openSelection:
+            openSelected(nil)
         }
     }
 
@@ -929,18 +946,28 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
     }
 
     private func refreshSidebar() {
-        sidebar.setPlaces(places, volumes: [])
+        sidebar.setPlaces(places, volumes: uiTestVolumes)
         sidebar.select(url: history.current.url)
         sidebarVolumeToken += 1
         let token = sidebarVolumeToken
         Task { [weak self] in
-            let volumes = await Self.loadMountedVolumes()
+            var volumes = await Self.loadMountedVolumes()
             DispatchQueue.main.async {
                 guard let self, token == self.sidebarVolumeToken else { return }
+                volumes.append(contentsOf: self.uiTestVolumes)
                 self.sidebar.setPlaces(self.places, volumes: volumes)
                 self.sidebar.select(url: self.history.current.url)
             }
         }
+    }
+
+    private var uiTestVolumes: [(name: String, url: URL)] {
+        #if DEBUG
+        guard ProcessInfo.processInfo.arguments.contains("--ui-testing") else { return [] }
+        return [(DemoFixture.externalDiskName, homeURL.appendingPathComponent(DemoFixture.externalDiskName))]
+        #else
+        return []
+        #endif
     }
 
     private static func loadMountedVolumes() async -> [(name: String, url: URL)] {

@@ -91,6 +91,25 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         probe.setAccessibilityValue("")
         return probe
     }()
+    /// Selected names, so Back/Forward restore can be asserted without relying
+    /// on row highlight accessibility.
+    private let selectionProbe: NSView = {
+        let probe = NSView(frame: NSRect(x: 0, y: 0, width: 1, height: 1))
+        probe.setAccessibilityElement(true)
+        probe.setAccessibilityIdentifier("fileList.selection")
+        probe.setAccessibilityLabel("Selection")
+        probe.setAccessibilityValue("")
+        return probe
+    }()
+    /// Scroll offset in points from the top of the list.
+    private let scrollProbe: NSView = {
+        let probe = NSView(frame: NSRect(x: 0, y: 0, width: 1, height: 1))
+        probe.setAccessibilityElement(true)
+        probe.setAccessibilityIdentifier("fileList.scrollOffset")
+        probe.setAccessibilityLabel("Scroll offset")
+        probe.setAccessibilityValue("0")
+        return probe
+    }()
     private enum ContentState {
         case loading
         case browsing
@@ -152,6 +171,7 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         tableView.reloadData()
         publishCutState()
         publishListOrder()
+        publishSelectionAndScroll()
         scrollView.isHidden = false
         grantView.isHidden = true
         locationStatus.isHidden = true
@@ -244,6 +264,7 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
             }
         }
         updateStatus()
+        publishSelectionAndScroll()
     }
 
     func focusList() {
@@ -388,6 +409,7 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
 
     func tableViewSelectionDidChange(_ notification: Notification) {
         updateStatus()
+        publishSelectionAndScroll()
         onSelectionChange?(selectedItems)
         quickLook?.updateIfVisible(selectedItems.map(\.url))
     }
@@ -485,6 +507,17 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         scrollView.automaticallyAdjustsContentInsets = true
         scrollView.translatesAutoresizingMaskIntoConstraints = false
         scrollView.setAccessibilityIdentifier("fileList.scroll")
+        scrollView.contentView.postsBoundsChangedNotifications = true
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(scrollBoundsChanged),
+            name: NSView.boundsDidChangeNotification,
+            object: scrollView.contentView
+        )
+    }
+
+    @objc private func scrollBoundsChanged() {
+        publishSelectionAndScroll()
     }
 
     override func viewDidLayout() {
@@ -682,6 +715,10 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         statusBar.addSubview(orderProbe)
         renameProbe.translatesAutoresizingMaskIntoConstraints = false
         statusBar.addSubview(renameProbe)
+        selectionProbe.translatesAutoresizingMaskIntoConstraints = false
+        statusBar.addSubview(selectionProbe)
+        scrollProbe.translatesAutoresizingMaskIntoConstraints = false
+        statusBar.addSubview(scrollProbe)
 
         NSLayoutConstraint.activate([
             scrollView.topAnchor.constraint(equalTo: view.topAnchor),
@@ -734,7 +771,15 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
             renameProbe.trailingAnchor.constraint(equalTo: cutProbe.leadingAnchor, constant: -4),
             renameProbe.centerYAnchor.constraint(equalTo: statusBar.centerYAnchor),
             renameProbe.widthAnchor.constraint(equalToConstant: 4),
-            renameProbe.heightAnchor.constraint(equalToConstant: 4)
+            renameProbe.heightAnchor.constraint(equalToConstant: 4),
+            selectionProbe.trailingAnchor.constraint(equalTo: orderProbe.leadingAnchor, constant: -4),
+            selectionProbe.centerYAnchor.constraint(equalTo: statusBar.centerYAnchor),
+            selectionProbe.widthAnchor.constraint(equalToConstant: 4),
+            selectionProbe.heightAnchor.constraint(equalToConstant: 4),
+            scrollProbe.trailingAnchor.constraint(equalTo: selectionProbe.leadingAnchor, constant: -4),
+            scrollProbe.centerYAnchor.constraint(equalTo: statusBar.centerYAnchor),
+            scrollProbe.widthAnchor.constraint(equalToConstant: 4),
+            scrollProbe.heightAnchor.constraint(equalToConstant: 4)
         ])
     }
 
@@ -767,6 +812,7 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         if scroll <= 0.5 {
             revealFirstRowBelowHeader(force: true)
         }
+        publishSelectionAndScroll()
     }
 
     /// Floating headers and automatic content insets rest at a negative clip
@@ -853,6 +899,13 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
 
     private func publishListOrder() {
         orderProbe.setAccessibilityValue(items.map(\.name).joined(separator: ","))
+        publishSelectionAndScroll()
+    }
+
+    private func publishSelectionAndScroll() {
+        selectionProbe.setAccessibilityValue(selectedItems.map(\.name).joined(separator: ","))
+        let offset = Int(max(0, scrollView.contentView.bounds.origin.y - topScrollY()).rounded())
+        scrollProbe.setAccessibilityValue(String(offset))
     }
 
     @objc private func doubleClicked() {

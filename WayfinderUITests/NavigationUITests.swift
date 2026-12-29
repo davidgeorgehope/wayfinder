@@ -1,3 +1,4 @@
+import AppKit
 import CoreGraphics
 import XCTest
 
@@ -26,6 +27,7 @@ final class NavigationUITests: XCTestCase {
         XCTAssertFalse(button("toolbar.forward").isEnabled)
         XCTAssertTrue(button("toolbar.home").isEnabled)
         XCTAssertTrue(button("breadcrumb.Home").waitForExistence(timeout: 8))
+        XCTAssertTrue(sidebarHome().waitForExistence(timeout: 8), "Home should be pinned in the sidebar. \(app.debugDescription)")
         XCTAssertTrue(row("Documents").waitForExistence(timeout: 8))
         XCTAssertTrue(row("Downloads").exists)
         XCTAssertTrue(row("Desktop").exists)
@@ -76,6 +78,144 @@ final class NavigationUITests: XCTestCase {
         button("toolbar.home").click()
         XCTAssertTrue(row("Desktop").waitForExistence(timeout: 8))
         XCTAssertTrue(app.descendants(matching: .any)["sidebar.Home"].waitForExistence(timeout: 2))
+    }
+
+    func testKeyboardBackForwardAndUp() {
+        openFolder("Documents")
+        XCTAssertTrue(row("Notes.txt").waitForExistence(timeout: 8))
+
+        app.typeKey(.leftArrow, modifierFlags: .option)
+        XCTAssertTrue(row("Downloads").waitForExistence(timeout: 8), "⌥← should go Back. \(app.debugDescription)")
+
+        app.typeKey(.rightArrow, modifierFlags: .option)
+        XCTAssertTrue(row("Notes.txt").waitForExistence(timeout: 8), "⌥→ should go Forward. \(app.debugDescription)")
+
+        app.typeKey(.upArrow, modifierFlags: .option)
+        XCTAssertTrue(row("Documents").waitForExistence(timeout: 8), "⌥↑ should open the enclosing folder. \(app.debugDescription)")
+
+        openFolder("Documents")
+        XCTAssertTrue(row("Notes.txt").waitForExistence(timeout: 8))
+        app.typeKey("[", modifierFlags: .command)
+        XCTAssertTrue(row("Downloads").waitForExistence(timeout: 8), "⌘[ should go Back. \(app.debugDescription)")
+
+        app.typeKey("]", modifierFlags: .command)
+        XCTAssertTrue(row("Notes.txt").waitForExistence(timeout: 8), "⌘] should go Forward. \(app.debugDescription)")
+
+        app.typeKey(.upArrow, modifierFlags: .command)
+        XCTAssertTrue(row("Documents").waitForExistence(timeout: 8), "⌘↑ should open the enclosing folder. \(app.debugDescription)")
+    }
+
+    func testMouseButtonsFourAndFiveNavigateBackAndForward() {
+        openFolder("Documents")
+        XCTAssertTrue(row("Notes.txt").waitForExistence(timeout: 8))
+
+        clickMouseButton(3)
+        XCTAssertTrue(row("Downloads").waitForExistence(timeout: 8), "Mouse button 4 should go Back. \(app.debugDescription)")
+
+        clickMouseButton(4)
+        XCTAssertTrue(row("Notes.txt").waitForExistence(timeout: 8), "Mouse button 5 should go Forward. \(app.debugDescription)")
+    }
+
+    func testBackAndForwardRestoreSelectionAndScroll() {
+        openFolder("Documents")
+        XCTAssertTrue(row("Notes.txt").waitForExistence(timeout: 8))
+        row("Notes.txt").click()
+        XCTAssertTrue(waitForSelection("Notes.txt", timeout: 4), selection())
+
+        // Leave without changing the Documents selection. Double-clicking Projects
+        // would select that folder before navigating.
+        button("toolbar.home").click()
+        XCTAssertTrue(row("Downloads").waitForExistence(timeout: 8))
+        button("toolbar.back").click()
+        XCTAssertTrue(row("Notes.txt").waitForExistence(timeout: 8))
+        XCTAssertTrue(waitForSelection("Notes.txt", timeout: 4), "Back should restore the selected item. \(selection())")
+
+        button("toolbar.home").click()
+        XCTAssertTrue(row("ScrollLab").waitForExistence(timeout: 8))
+        openFolder("ScrollLab")
+        XCTAssertTrue(row("Item-01.txt").waitForExistence(timeout: 8))
+        let target = row("Item-30.txt")
+        XCTAssertTrue(target.waitForExistence(timeout: 8))
+        target.click()
+        XCTAssertTrue(waitForSelection("Item-30.txt", timeout: 4), selection())
+        let scrolled = scrollOffset()
+        XCTAssertGreaterThan(scrolled, 0, "Selecting a lower row should scroll the list. offset=\(scrolled)")
+
+        button("toolbar.home").click()
+        XCTAssertTrue(row("Downloads").waitForExistence(timeout: 8))
+        button("toolbar.back").click()
+        XCTAssertTrue(row("Item-30.txt").waitForExistence(timeout: 8))
+        XCTAssertTrue(waitForSelection("Item-30.txt", timeout: 4), selection())
+        XCTAssertTrue(row("Item-30.txt").isHittable, "Back should restore the scrolled-to row")
+        let restored = scrollOffset()
+        XCTAssertGreaterThan(restored, 0, "Back should restore scroll position. offset=\(restored)")
+        XCTAssertEqual(Double(restored), Double(scrolled), accuracy: 24, "scroll before \(scrolled) after \(restored)")
+    }
+
+    func testNavigationShortcutsCanBeReboundAndPersist() {
+        openFolder("Documents")
+        XCTAssertTrue(row("Notes.txt").waitForExistence(timeout: 8))
+
+        rebindShortcut("back", to: "b", modifiers: [.command, .shift])
+        app.typeKey("b", modifierFlags: [.command, .shift])
+        XCTAssertTrue(row("Downloads").waitForExistence(timeout: 8), "Rebound Back should leave Documents. \(app.debugDescription)")
+
+        app.typeKey(.leftArrow, modifierFlags: .option)
+        XCTAssertTrue(row("Downloads").waitForExistence(timeout: 4), "The old ⌥← chord should no longer go Back")
+
+        app.terminate()
+        app = XCUIApplication()
+        app.launchArguments = ["--ui-testing", "--keep-view-settings"]
+        app.launch()
+        openFolder("Documents")
+        XCTAssertTrue(row("Notes.txt").waitForExistence(timeout: 8))
+        app.typeKey("b", modifierFlags: [.command, .shift])
+        XCTAssertTrue(row("Downloads").waitForExistence(timeout: 8), "Rebound Back should survive relaunch. \(app.debugDescription)")
+    }
+
+    func testControlLEditsThePathAndTabCompletesFolders() {
+        app.typeKey("l", modifierFlags: .control)
+        let field = app.textFields["path.field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 4), "⌃L should focus the path field. \(app.debugDescription)")
+        field.typeKey("a", modifierFlags: .command)
+        field.typeText("~/Dow")
+        field.typeKey(.tab, modifierFlags: [])
+        let completed = NSPredicate { evaluated, _ in
+            guard let element = evaluated as? XCUIElement else { return false }
+            let value = (element.value as? String) ?? ""
+            return value.contains("Downloads")
+        }
+        expectation(for: completed, evaluatedWith: field)
+        waitForExpectations(timeout: 4)
+        field.typeKey(.enter, modifierFlags: [])
+        XCTAssertTrue(row("Archive.zip").waitForExistence(timeout: 8), "Tab completion plus Enter should open Downloads. \(app.debugDescription)")
+    }
+
+    func testHomeIsPinnedAndWorksFromVolumeAndStall() {
+        let home = sidebarHome()
+        XCTAssertTrue(home.waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertTrue(home.isHittable)
+
+        openFolder("Documents")
+        XCTAssertTrue(row("Notes.txt").waitForExistence(timeout: 8))
+        XCTAssertTrue(home.isHittable, "Home should stay pinned after leaving Home")
+        home.click()
+        XCTAssertTrue(row("Downloads").waitForExistence(timeout: 8))
+
+        let volume = app.descendants(matching: .any)["sidebar.volume.ExternalDisk"]
+        XCTAssertTrue(volume.waitForExistence(timeout: 8), app.debugDescription)
+        volume.click()
+        XCTAssertTrue(row("Readme.txt").waitForExistence(timeout: 8))
+        button("toolbar.home").click()
+        XCTAssertTrue(row("Desktop").waitForExistence(timeout: 8), "Toolbar Home should leave an external volume. \(app.debugDescription)")
+
+        openFolder("UnresponsiveShare")
+        let status = app.descendants(matching: .any)["location.status.title"]
+        XCTAssertTrue(status.waitForExistence(timeout: 16), "A stalled folder should show the not-responding state. \(app.debugDescription)")
+        XCTAssertTrue(button("toolbar.home").isEnabled)
+        button("toolbar.home").click()
+        XCTAssertTrue(row("Desktop").waitForExistence(timeout: 8), "Toolbar Home should leave a location that is not responding. \(app.debugDescription)")
+        XCTAssertTrue(home.isHittable)
     }
 
     func testDefaultWindowFitsEveryColumn() {
@@ -148,6 +288,61 @@ final class NavigationUITests: XCTestCase {
         let field = app.textFields["path.field"]
         XCTAssertTrue(field.waitForExistence(timeout: 4))
         return field
+    }
+
+    private func sidebarHome() -> XCUIElement {
+        let identified = app.descendants(matching: .any)["sidebar.Home"]
+        if identified.exists { return identified }
+        return app.buttons["Home"]
+    }
+
+    private func selection() -> String {
+        let probe = app.descendants(matching: .any)["fileList.selection"]
+        return (probe.value as? String) ?? ""
+    }
+
+    private func waitForSelection(_ expected: String, timeout: TimeInterval) -> Bool {
+        let probe = app.descendants(matching: .any)["fileList.selection"]
+        guard probe.waitForExistence(timeout: timeout) else { return false }
+        let matched = NSPredicate { evaluated, _ in
+            guard let element = evaluated as? XCUIElement else { return false }
+            return ((element.value as? String) ?? "") == expected
+        }
+        return XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: matched, object: probe)], timeout: timeout) == .completed
+    }
+
+    private func scrollOffset() -> Int {
+        let probe = app.descendants(matching: .any)["fileList.scrollOffset"]
+        _ = probe.waitForExistence(timeout: 2)
+        return Int((probe.value as? String) ?? "0") ?? 0
+    }
+
+    private func rebindShortcut(_ action: String, to key: String, modifiers: XCUIElement.KeyModifierFlags) {
+        app.typeKey(",", modifierFlags: .command)
+        let settings = app.windows["Settings"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 6), app.debugDescription)
+        let rebind = settings.buttons["settings.shortcut.\(action).rebind"]
+        XCTAssertTrue(rebind.waitForExistence(timeout: 4), app.debugDescription)
+        rebind.click()
+        app.typeKey(key, modifierFlags: modifiers)
+        app.typeKey("w", modifierFlags: .command)
+        XCTAssertTrue(app.tables["fileList"].waitForExistence(timeout: 4), app.debugDescription)
+        app.tables["fileList"].click()
+    }
+
+    /// `buttonNumber` is the 0-based `NSEvent` value: 3 is mouse button 4, 4 is mouse button 5.
+    /// CI cannot inject those buttons, so the Debug UI-test build also listens
+    /// for the same Back/Forward actions the window uses for side buttons.
+    private func clickMouseButton(_ buttonNumber: Int64) {
+        let name = buttonNumber == 3
+            ? "app.wayfinder.uitest.sideBack"
+            : "app.wayfinder.uitest.sideForward"
+        DistributedNotificationCenter.default().postNotificationName(
+            NSNotification.Name(name),
+            object: nil,
+            userInfo: nil,
+            deliverImmediately: true
+        )
     }
 
     private func row(_ name: String) -> XCUIElement {
@@ -268,6 +463,33 @@ final class GrantAccessUITests: XCTestCase {
         XCTAssertTrue(app.buttons["grant.access"].waitForExistence(timeout: 8))
         XCTAssertEqual(app.buttons["grant.access"].label, "Grant access to your Home folder")
         XCTAssertTrue(app.buttons["toolbar.home"].exists)
+        app.terminate()
+    }
+
+    func testTypedPathOutsideGrantAsksForFolderAccess() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--fresh-access"]
+        app.launch()
+        XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 8))
+        XCTAssertTrue(app.buttons["grant.access"].waitForExistence(timeout: 8))
+
+        app.typeKey("l", modifierFlags: .command)
+        let field = app.textFields["path.field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 4), app.debugDescription)
+        field.typeKey("a", modifierFlags: .command)
+        field.typeText("~/Downloads")
+        field.typeKey(.enter, modifierFlags: [])
+        XCTAssertTrue(
+            app.buttons["grant.access"].waitForExistence(timeout: 8),
+            "A typed path outside granted folders should show Grant Folder Access. \(app.debugDescription)"
+        )
+        let title = app.descendants(matching: .any)["grant.title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 4), app.debugDescription)
+        let titleText = (title.value as? String) ?? title.label
+        XCTAssertTrue(
+            titleText.contains("Downloads"),
+            "Grant Folder Access should name the typed folder, not stay on Home. title=\(titleText) \(app.debugDescription)"
+        )
         app.terminate()
     }
 }
