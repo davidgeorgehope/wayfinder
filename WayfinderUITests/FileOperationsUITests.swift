@@ -39,6 +39,9 @@ final class FileOperationsUITests: XCTestCase {
         XCTAssertTrue(row("Notes.txt").waitForExistence(timeout: 8))
         app.typeKey("z", modifierFlags: [.command, .shift])
         XCTAssertTrue(waitForAbsence(row("Notes.txt"), timeout: 8))
+        app.typeKey("z", modifierFlags: .command)
+        XCTAssertTrue(row("Notes.txt").waitForExistence(timeout: 8))
+        assertEditMenu(undoEnabled: false, redoEnabled: true, undoTitle: "Undo Move to Trash", redoTitle: "Redo Move to Trash")
     }
 
     func testContextMenuOnRowAndEmptyArea() {
@@ -181,6 +184,106 @@ final class FileOperationsUITests: XCTestCase {
         XCTAssertTrue(row("Inbox").waitForExistence(timeout: 8))
     }
 
+    func testRenameUndoThenRedo() {
+        openFolder("Documents")
+        XCTAssertTrue(row("Notes.txt").waitForExistence(timeout: 8))
+        row("Notes.txt").click()
+        app.typeKey(.F2, modifierFlags: [])
+        let rename = renameField()
+        XCTAssertTrue(rename.waitForExistence(timeout: 8), app.debugDescription)
+        rename.click()
+        rename.typeKey("a", modifierFlags: .command)
+        rename.typeText("V3Renamed.txt")
+        app.typeKey(.enter, modifierFlags: [])
+        XCTAssertTrue(row("V3Renamed.txt").waitForExistence(timeout: 8))
+        XCTAssertTrue(waitForAbsence(row("Notes.txt"), timeout: 8))
+
+        app.typeKey("z", modifierFlags: .command)
+        XCTAssertTrue(row("Notes.txt").waitForExistence(timeout: 8))
+        XCTAssertTrue(waitForAbsence(row("V3Renamed.txt"), timeout: 8))
+
+        app.typeKey("z", modifierFlags: [.command, .shift])
+        XCTAssertTrue(row("V3Renamed.txt").waitForExistence(timeout: 8), "Redo should restore the renamed file. \(app.debugDescription)")
+        XCTAssertTrue(waitForAbsence(row("Notes.txt"), timeout: 8))
+    }
+
+    func testCopyPasteUndoThenRedo() {
+        openFolder("Documents")
+        XCTAssertTrue(row("Notes.txt").waitForExistence(timeout: 8))
+        row("Notes.txt").click()
+        app.typeKey("c", modifierFlags: .command)
+        button("toolbar.home").click()
+        openFolder("Downloads")
+        XCTAssertTrue(row("Archive.zip").waitForExistence(timeout: 8))
+        app.typeKey("v", modifierFlags: .command)
+        XCTAssertTrue(row("Notes.txt").waitForExistence(timeout: 8))
+
+        app.typeKey("z", modifierFlags: .command)
+        XCTAssertTrue(waitForAbsence(row("Notes.txt"), timeout: 8))
+        XCTAssertTrue(row("Archive.zip").exists)
+
+        app.typeKey("z", modifierFlags: [.command, .shift])
+        XCTAssertTrue(row("Notes.txt").waitForExistence(timeout: 8), "Redo should paste the copy again. \(app.debugDescription)")
+    }
+
+    func testCutPasteUndoThenRedo() {
+        openFolder("Documents")
+        XCTAssertTrue(row("Notes.txt").waitForExistence(timeout: 8))
+        row("Notes.txt").click()
+        app.typeKey("x", modifierFlags: .command)
+        button("toolbar.home").click()
+        openFolder("Downloads")
+        XCTAssertTrue(row("Archive.zip").waitForExistence(timeout: 8))
+        app.typeKey("v", modifierFlags: .command)
+        XCTAssertTrue(row("Notes.txt").waitForExistence(timeout: 8))
+
+        app.typeKey("z", modifierFlags: .command)
+        XCTAssertTrue(waitForAbsence(row("Notes.txt"), timeout: 8))
+        button("toolbar.home").click()
+        openFolder("Documents")
+        XCTAssertTrue(row("Notes.txt").waitForExistence(timeout: 8), "Undo should put the cut file back")
+
+        button("toolbar.home").click()
+        openFolder("Downloads")
+        app.typeKey("z", modifierFlags: [.command, .shift])
+        XCTAssertTrue(row("Notes.txt").waitForExistence(timeout: 8), "Redo should move the file again. \(app.debugDescription)")
+    }
+
+    func testDuplicateUndoRedoKeepsTheCopySelected() {
+        openFolder("Documents")
+        XCTAssertTrue(row("Notes.txt").waitForExistence(timeout: 8))
+        row("Notes.txt").click()
+        app.typeKey("d", modifierFlags: .command)
+        XCTAssertTrue(row("Notes copy.txt").waitForExistence(timeout: 8))
+        XCTAssertTrue(waitForSelection("Notes copy.txt", timeout: 4), selection())
+        app.typeKey("z", modifierFlags: .command)
+        XCTAssertTrue(waitForAbsence(row("Notes copy.txt"), timeout: 8))
+        XCTAssertTrue(waitForSelection("Notes.txt", timeout: 4), selection())
+        app.typeKey("z", modifierFlags: [.command, .shift])
+        XCTAssertTrue(row("Notes copy.txt").waitForExistence(timeout: 8))
+        XCTAssertTrue(waitForSelection("Notes copy.txt", timeout: 4), selection())
+        app.typeKey("z", modifierFlags: .command)
+        XCTAssertTrue(waitForAbsence(row("Notes copy.txt"), timeout: 8))
+        assertEditMenu(undoEnabled: false, redoEnabled: true, undoTitle: "Undo Duplicate", redoTitle: "Redo Duplicate")
+    }
+
+    func testRenameCollisionShowsTheExistingName() {
+        openFolder("Documents")
+        XCTAssertTrue(row("Notes.txt").waitForExistence(timeout: 8))
+        row("Notes.txt").click()
+        app.typeKey(.F2, modifierFlags: [])
+        let rename = renameField()
+        XCTAssertTrue(rename.waitForExistence(timeout: 8), app.debugDescription)
+        rename.click()
+        rename.typeKey("a", modifierFlags: .command)
+        rename.typeText("Projects")
+        app.typeKey(.enter, modifierFlags: [])
+        XCTAssertTrue(alertText(containing: "already taken").waitForExistence(timeout: 8), app.debugDescription)
+        dismissAlert()
+        XCTAssertTrue(row("Notes.txt").waitForExistence(timeout: 8))
+        XCTAssertTrue(row("Projects").exists)
+    }
+
     func testPathFieldKeepsTextCopyAndPaste() {
         XCTAssertTrue(row("Documents").waitForExistence(timeout: 8))
         row("Documents").click()
@@ -250,5 +353,58 @@ final class FileOperationsUITests: XCTestCase {
         let gone = NSPredicate(format: "exists == false")
         let expectation = XCTNSPredicateExpectation(predicate: gone, object: element)
         return XCTWaiter().wait(for: [expectation], timeout: timeout) == .completed
+    }
+
+    private func selection() -> String {
+        let probe = app.descendants(matching: .any)["fileList.selection"]
+        return (probe.value as? String) ?? ""
+    }
+
+    private func waitForSelection(_ expected: String, timeout: TimeInterval) -> Bool {
+        let probe = app.descendants(matching: .any)["fileList.selection"]
+        guard probe.waitForExistence(timeout: timeout) else { return false }
+        let matched = NSPredicate { evaluated, _ in
+            guard let element = evaluated as? XCUIElement else { return false }
+            return ((element.value as? String) ?? "") == expected
+        }
+        let expectation = XCTNSPredicateExpectation(predicate: matched, object: probe)
+        return XCTWaiter().wait(for: [expectation], timeout: timeout) == .completed
+    }
+
+    private func alertText(containing fragment: String) -> XCUIElement {
+        app.staticTexts.matching(NSPredicate(format: "value CONTAINS[c] %@ OR label CONTAINS[c] %@", fragment, fragment)).firstMatch
+    }
+
+    private func assertEditMenu(undoEnabled: Bool, redoEnabled: Bool, undoTitle: String, redoTitle: String) {
+        let edit = app.menuBars.menuBarItems["Edit"]
+        XCTAssertTrue(edit.waitForExistence(timeout: 4))
+        edit.click()
+        // A disabled Undo item is titled "Undo", not "Undo Duplicate". Match the
+        // stable undo:/redo: identifiers and wait for the enabled state.
+        let undo = app.menuItems.matching(NSPredicate(format: "identifier == %@", "undo:")).firstMatch
+        let redo = app.menuItems.matching(NSPredicate(format: "identifier == %@", "redo:")).firstMatch
+        XCTAssertTrue(undo.waitForExistence(timeout: 4), app.debugDescription)
+        XCTAssertTrue(redo.waitForExistence(timeout: 4), app.debugDescription)
+        XCTAssertTrue(waitForEnabled(undo, undoEnabled), "\(undoTitle) enabled=\(undo.isEnabled). \(app.debugDescription)")
+        XCTAssertTrue(waitForEnabled(redo, redoEnabled), "\(redoTitle) enabled=\(redo.isEnabled). \(app.debugDescription)")
+        if redoEnabled {
+            XCTAssertEqual(redo.title, redoTitle)
+        }
+        app.typeKey(.escape, modifierFlags: [])
+    }
+
+    private func waitForEnabled(_ element: XCUIElement, _ enabled: Bool) -> Bool {
+        let matched = NSPredicate(format: "enabled == %@", NSNumber(value: enabled))
+        let expectation = XCTNSPredicateExpectation(predicate: matched, object: element)
+        return XCTWaiter().wait(for: [expectation], timeout: 4) == .completed
+    }
+
+    private func dismissAlert() {
+        let ok = app.dialogs.buttons["OK"]
+        if ok.waitForExistence(timeout: 2) {
+            ok.click()
+            return
+        }
+        app.typeKey(.escape, modifierFlags: [])
     }
 }

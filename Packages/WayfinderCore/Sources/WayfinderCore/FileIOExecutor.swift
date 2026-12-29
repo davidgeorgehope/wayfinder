@@ -34,13 +34,16 @@ public final class FileIOExecutor: @unchecked Sendable {
         volumeKey: String,
         timeout: TimeInterval?,
         cancellation: IOCancellation,
+        abandonOnCancel: Bool = true,
         work: @escaping () throws -> T
     ) async throws -> T {
         try cancellation.throwIfCancelled()
         return try await withCheckedThrowingContinuation { continuation in
             let finish = FinishOnce<T>(continuation)
-            cancellation.onCancel {
-                finish.resume(throwing: FileIOError.cancelled)
+            if abandonOnCancel {
+                cancellation.onCancel {
+                    finish.resume(throwing: FileIOError.cancelled)
+                }
             }
             if let timeout, timeout > 0 {
                 timeoutQueue.asyncAfter(deadline: .now() + timeout) {

@@ -15,6 +15,7 @@ enum WayfinderMain {
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var fileAccess: FileAccess?
+    private var fileOperations: FileOperating = FileOperations()
     /// Real `/Users/<name>` home. `NSHomeDirectory()` is the sandbox container.
     private var homeURL = RealHomeDirectory.resolve()
     private var settings = ViewSettingsStore(store: UserDefaultsKeyValueStore())
@@ -28,6 +29,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.setActivationPolicy(.regular)
         guard !shouldSkipInterface else { return }
         configureServices()
+        #if DEBUG
+        FileOperationThreadGuard.isEnforcingOffMainThread = true
+        #endif
         MainMenu.install()
         MainMenu.apply(shortcuts)
         NotificationCenter.default.addObserver(
@@ -129,6 +133,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             fileAccess = DirectFileAccess(
                 listing: ResponsiveDirectoryListing(reader: UITestDirectoryReader())
             )
+            fileOperations = UITestFileOperations.make(arguments: arguments)
             let isolated = isolatedDefaults(reset: !arguments.contains("--keep-view-settings"))
             settings = ViewSettingsStore(store: UserDefaultsKeyValueStore(defaults: isolated))
             shortcuts = NavigationShortcutStore(store: UserDefaultsKeyValueStore(defaults: isolated))
@@ -164,7 +169,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             homeURL: homeURL,
             settings: settings,
             shortcuts: shortcuts,
-            clipboard: fileClipboard
+            clipboard: fileClipboard,
+            fileOperations: fileOperations
         )
         controller.onClose = { [weak self, weak controller] in
             self?.windows.removeAll { $0 === controller }
