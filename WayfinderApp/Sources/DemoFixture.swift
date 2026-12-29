@@ -1,6 +1,11 @@
 import Foundation
+import WayfinderCore
 
 enum DemoFixture {
+    static let unresponsiveFolderName = "UnresponsiveShare"
+    static let externalDiskName = "ExternalDisk"
+    static let scrollFolderName = "ScrollLab"
+
     /// A tiny home folder inside the app container so UI tests can navigate
     /// without a sandbox bookmark or an Open panel.
     static func makeHome() throws -> URL {
@@ -13,8 +18,46 @@ enum DemoFixture {
         try FileManager.default.createDirectory(at: documents.appendingPathComponent("Projects"), withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: root.appendingPathComponent("Downloads/Inbox"), withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: root.appendingPathComponent("Desktop"), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: root.appendingPathComponent(unresponsiveFolderName), withIntermediateDirectories: true)
+        let disk = root.appendingPathComponent(externalDiskName, isDirectory: true)
+        try FileManager.default.createDirectory(at: disk, withIntermediateDirectories: true)
+        try Data("disk".utf8).write(to: disk.appendingPathComponent("Readme.txt"))
+        let scroll = root.appendingPathComponent(scrollFolderName, isDirectory: true)
+        try FileManager.default.createDirectory(at: scroll, withIntermediateDirectories: true)
+        for index in 1...36 {
+            let name = String(format: "Item-%02d.txt", index)
+            try Data("row".utf8).write(to: scroll.appendingPathComponent(name))
+        }
         try Data("notes".utf8).write(to: documents.appendingPathComponent("Notes.txt"))
         try Data("zip".utf8).write(to: root.appendingPathComponent("Downloads/Archive.zip"))
         return root
     }
 }
+
+#if DEBUG
+/// UI-test listing that hangs inside `UnresponsiveShare` until the timeout
+/// fires, so Home can be tested from a "not responding" location.
+struct UITestDirectoryReader: DirectoryReading {
+    func readDirectory(
+        at url: URL,
+        includingHidden: Bool,
+        cancellation: IOCancellation
+    ) throws -> [DirectoryItem] {
+        if url.path.contains("/\(DemoFixture.unresponsiveFolderName)") {
+            let deadline = Date().addingTimeInterval(20)
+            while Date() < deadline {
+                if cancellation.isCancelled {
+                    throw FileIOError.cancelled
+                }
+                Thread.sleep(forTimeInterval: 0.05)
+            }
+            throw FileIOError.timedOut
+        }
+        return try LiveDirectoryReader().readDirectory(
+            at: url,
+            includingHidden: includingHidden,
+            cancellation: cancellation
+        )
+    }
+}
+#endif

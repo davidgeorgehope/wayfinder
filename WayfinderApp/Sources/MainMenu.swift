@@ -32,6 +32,43 @@ enum MainMenu {
         NSApp.mainMenu = main
     }
 
+    static func apply(_ shortcuts: NavigationShortcutStore) {
+        guard let go = NSApp.mainMenu?.item(withTitle: "Go")?.submenu else { return }
+        apply(shortcuts.chords(for: .back).first, to: go.item(withTitle: "Back"))
+        apply(shortcuts.chords(for: .forward).first, to: go.item(withTitle: "Forward"))
+        apply(shortcuts.chords(for: .up).first, to: go.item(withTitle: "Enclosing Folder"))
+        apply(shortcuts.chords(for: .openSelection).first, to: go.items.first(where: { $0.title == "Open" && $0.action == #selector(MainWindowController.openSelected(_:)) }))
+        apply(shortcuts.chords(for: .home).first, to: go.item(withTitle: "Home"))
+        apply(shortcuts.chords(for: .editPath).first, to: go.item(withTitle: "Go to Folder…"))
+    }
+
+    private static func apply(_ chord: KeyChord?, to item: NSMenuItem?) {
+        guard let item else { return }
+        guard let chord else {
+            item.keyEquivalent = ""
+            item.keyEquivalentModifierMask = []
+            return
+        }
+        switch chord.key {
+        case .character(let value):
+            item.keyEquivalent = value
+        case .leftArrow:
+            item.keyEquivalent = functionKey(NSLeftArrowFunctionKey)
+        case .rightArrow:
+            item.keyEquivalent = functionKey(NSRightArrowFunctionKey)
+        case .upArrow:
+            item.keyEquivalent = functionKey(NSUpArrowFunctionKey)
+        case .downArrow:
+            item.keyEquivalent = functionKey(NSDownArrowFunctionKey)
+        }
+        var mask: NSEvent.ModifierFlags = []
+        if chord.command { mask.insert(.command) }
+        if chord.option { mask.insert(.option) }
+        if chord.control { mask.insert(.control) }
+        if chord.shift { mask.insert(.shift) }
+        item.keyEquivalentModifierMask = mask
+    }
+
     private static func topItem(submenu: NSMenu, title: String) -> NSMenuItem {
         let item = NSMenuItem()
         item.title = title

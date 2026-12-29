@@ -1,3 +1,4 @@
+import AppKit
 import Combine
 import SwiftUI
 import WayfinderCore
@@ -6,14 +7,21 @@ final class SettingsModel: ObservableObject {
     @Published var showHiddenFiles: Bool
     @Published var foldersOnTop: Bool
     @Published var returnKeyBehavior: ReturnKeyBehavior
+    @Published var shortcutLabels: [NavigationAction: String]
+    @Published var recordingAction: NavigationAction?
     private let store: ViewSettingsStore
+    private let shortcuts: NavigationShortcutStore
     private var observer: NSObjectProtocol?
+    private var shortcutObserver: NSObjectProtocol?
+    private var recordMonitor: Any?
 
-    init(store: ViewSettingsStore) {
+    init(store: ViewSettingsStore, shortcuts: NavigationShortcutStore) {
         self.store = store
+        self.shortcuts = shortcuts
         showHiddenFiles = store.showHiddenFiles
         foldersOnTop = store.defaults.foldersOnTop
         returnKeyBehavior = store.returnKeyBehavior
+        shortcutLabels = Self.labels(from: shortcuts)
         observer = NotificationCenter.default.addObserver(
             forName: .wayfinderViewSettingsChanged,
             object: nil,
@@ -21,18 +29,30 @@ final class SettingsModel: ObservableObject {
         ) { [weak self] _ in
             self?.reload()
         }
+        shortcutObserver = NotificationCenter.default.addObserver(
+            forName: .wayfinderNavigationShortcutsChanged,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.reloadShortcuts()
+        }
     }
 
     deinit {
         if let observer {
             NotificationCenter.default.removeObserver(observer)
         }
+        if let shortcutObserver {
+            NotificationCenter.default.removeObserver(shortcutObserver)
+        }
+        stopRecording()
     }
 
     func reload() {
         showHiddenFiles = store.showHiddenFiles
         foldersOnTop = store.defaults.foldersOnTop
         returnKeyBehavior = store.returnKeyBehavior
+        reloadShortcuts()
     }
 
     func apply() {
@@ -49,13 +69,58 @@ final class SettingsModel: ObservableObject {
         reload()
         NotificationCenter.default.post(name: .wayfinderViewSettingsChanged, object: store)
     }
+
+    func beginRecording(_ action: NavigationAction) {
+        stopRecording()
+        recordingAction = action
+        recordMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard let self else { return event }
+            if event.keyCode == 53 {
+                self.stopRecording()
+                return nil
+            }
+            guard let chord = KeyChord(event: event), chord.hasModifier else {
+                return nil
+            }
+            self.shortcuts.rebind(action, to: chord)
+            NotificationCenter.default.post(name: .wayfinderNavigationShortcutsChanged, object: self.shortcuts)
+            self.stopRecording()
+            return nil
+        }
+    }
+
+    func resetShortcuts() {
+        stopRecording()
+        shortcuts.reset()
+        NotificationCenter.default.post(name: .wayfinderNavigationShortcutsChanged, object: shortcuts)
+    }
+
+    func stopRecording() {
+        if let recordMonitor {
+            NSEvent.removeMonitor(recordMonitor)
+            self.recordMonitor = nil
+        }
+        recordingAction = nil
+    }
+
+    private func reloadShortcuts() {
+        shortcutLabels = Self.labels(from: shortcuts)
+    }
+
+    private static func labels(from shortcuts: NavigationShortcutStore) -> [NavigationAction: String] {
+        var labels: [NavigationAction: String] = [:]
+        for action in NavigationAction.allCases {
+            labels[action] = shortcuts.displayName(for: action)
+        }
+        return labels
+    }
 }
 
 struct SettingsView: View {
     @StateObject private var model: SettingsModel
 
-    init(store: ViewSettingsStore) {
-        _model = StateObject(wrappedValue: SettingsModel(store: store))
+    init(store: ViewSettingsStore, shortcuts: NavigationShortcutStore) {
+        _model = StateObject(wrappedValue: SettingsModel(store: store, shortcuts: shortcuts))
     }
 
     var body: some View {
@@ -82,11 +147,41 @@ struct SettingsView: View {
                 model.reset()
             }
             .accessibilityIdentifier("settings.resetFolderViews")
+
+            Section("Navigation shortcuts") {
+                ForEach(NavigationAction.allCases, id: \.self) { action in
+                    HStack {
+                        Text(action.title)
+                        Spacer()
+                        Text(model.recordingAction == action ? "Press shortcut…" : (model.shortcutLabels[action] ?? ""))
+                            .foregroundStyle(.secondary)
+                            .accessibilityIdentifier("settings.shortcut.\(action.rawValue)")
+                        Button(model.recordingAction == action ? "Cancel" : "Rebind") {
+                            if model.recordingAction == action {
+                                model.stopRecording()
+                            } else {
+                                model.beginRecording(action)
+                            }
+                        }
+                        .accessibilityIdentifier("settings.shortcut.\(action.rawValue).rebind")
+                    }
+                }
+                Button("Reset navigation shortcuts") {
+                    model.resetShortcuts()
+                }
+                .accessibilityIdentifier("settings.shortcut.reset")
+                Text("Click Rebind, then press the new keys. Escape cancels. Shortcuts stay on this Mac.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .accessibilityIdentifier("settings.shortcuts")
         }
         .formStyle(.grouped)
         .padding(20)
-        .frame(width: 460)
+        .frame(width: 460, height: 620)
         .onAppear { model.reload() }
+        .onDisappear { model.stopRecording() }
         .accessibilityIdentifier("settings.form")
     }
 

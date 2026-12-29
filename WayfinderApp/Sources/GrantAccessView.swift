@@ -12,6 +12,7 @@ final class GrantAccessView: NSView {
         titleLabel.font = .systemFont(ofSize: 18, weight: .semibold)
         titleLabel.alignment = .center
         titleLabel.maximumNumberOfLines = 2
+        titleLabel.setAccessibilityIdentifier("grant.title")
         messageLabel.font = .systemFont(ofSize: 13)
         messageLabel.textColor = .secondaryLabelColor
         messageLabel.alignment = .center
