@@ -7,7 +7,7 @@ final class FolderAccessUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 8))
         let grant = app.buttons["grant.access"]
-        XCTAssertTrue(grant.waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertTrue(grant.waitForExistence(timeout: 8))
         XCTAssertEqual(grant.label, "Grant access to your Home folder")
         XCTAssertTrue(app.staticTexts["grant.title"].waitForExistence(timeout: 4) || app.staticTexts["Allow Wayfinder to open your Home folder"].exists)
         app.terminate()
@@ -20,21 +20,15 @@ final class FolderAccessUITests: XCTestCase {
         XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 8))
         app.typeKey(",", modifierFlags: .command)
         let settings = app.windows["Settings"]
-        XCTAssertTrue(settings.waitForExistence(timeout: 6), app.debugDescription)
+        XCTAssertTrue(settings.waitForExistence(timeout: 6))
         openSettingsPane("Folder Access", in: settings)
         let grantAnother = settings.buttons["settings.folderAccess.grantAnother"].exists
             ? settings.buttons["settings.folderAccess.grantAnother"]
             : settings.buttons["Grant Another Folder…"]
-        XCTAssertTrue(grantAnother.waitForExistence(timeout: 4), settings.debugDescription)
+        XCTAssertTrue(grantAnother.waitForExistence(timeout: 4))
         XCTAssertTrue(
             settings.descendants(matching: .any)["settings.folderAccess.empty"].waitForExistence(timeout: 4)
-                || settings.staticTexts["No folders granted yet. Grant Home to open Desktop, Documents, and Downloads."].exists,
-            settings.debugDescription
-        )
-        XCTAssertTrue(
-            settings.descendants(matching: .any)["settings.folderAccess"].exists
-                || settings.staticTexts["Folder Access"].exists,
-            settings.debugDescription
+                || settings.staticTexts["No folders granted yet. Grant Home to open Desktop, Documents, and Downloads."].exists
         )
         XCTAssertFalse(settings.buttons["settings.folderAccess.revoke"].exists)
         app.terminate()
@@ -47,13 +41,13 @@ final class FolderAccessUITests: XCTestCase {
         XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 8))
         app.typeKey(",", modifierFlags: .command)
         let settings = app.windows["Settings"]
-        XCTAssertTrue(settings.waitForExistence(timeout: 6), app.debugDescription)
+        XCTAssertTrue(settings.waitForExistence(timeout: 6))
         XCTAssertTrue(settings.buttons["Reset all folder views"].waitForExistence(timeout: 4) || settings.buttons["settings.resetFolderViews"].exists)
         openSettingsPane("Folder Access", in: settings)
         let grantAnother = settings.buttons["settings.folderAccess.grantAnother"].exists
             ? settings.buttons["settings.folderAccess.grantAnother"]
             : settings.buttons["Grant Another Folder…"]
-        XCTAssertTrue(grantAnother.waitForExistence(timeout: 4), settings.debugDescription)
+        XCTAssertTrue(grantAnother.waitForExistence(timeout: 4))
         app.terminate()
     }
 

@@ -125,6 +125,9 @@ jobs:
               -resultBundlePath "$RESULT_BUNDLE_PATH" \
               -clonedSourcePackagesDirPath "$SOURCE_PACKAGES_PATH" \
               -packageCachePath "$PACKAGE_CACHE_PATH" \
+              -test-timeouts-enabled YES \
+              -default-test-execution-time-allowance 120 \
+              -maximum-test-execution-time-allowance 180 \
               CODE_SIGN_STYLE=Manual \
               CODE_SIGN_IDENTITY="-" \
               CODE_SIGNING_ALLOWED=YES \
@@ -138,6 +141,9 @@ jobs:
               -destination 'platform=macOS' \
               -derivedDataPath "$DERIVED_DATA_PATH" \
               -resultBundlePath "$RESULT_BUNDLE_PATH" \
+              -test-timeouts-enabled YES \
+              -default-test-execution-time-allowance 120 \
+              -maximum-test-execution-time-allowance 180 \
               CODE_SIGN_STYLE=Manual \
               CODE_SIGN_IDENTITY="-" \
               CODE_SIGNING_ALLOWED=YES \

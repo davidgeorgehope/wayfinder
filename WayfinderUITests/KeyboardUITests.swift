@@ -85,9 +85,9 @@ final class KeyboardUITests: XCTestCase {
     private func setReturnKeyBehavior(_ title: String) {
         app.typeKey(",", modifierFlags: .command)
         let settings = app.windows["Settings"]
-        XCTAssertTrue(settings.waitForExistence(timeout: 6), app.debugDescription)
+        XCTAssertTrue(settings.waitForExistence(timeout: 6))
         let choice = returnKeyChoice(title, in: settings)
-        XCTAssertTrue(choice.waitForExistence(timeout: 4), app.debugDescription)
+        XCTAssertTrue(choice.waitForExistence(timeout: 4))
         choice.click()
         // Close Settings, then wait for the file list. The main window stays open,
         // but its accessibility name is "Wayfinder – Home", not "Wayfinder".

@@ -27,7 +27,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
     private let fileList = FileListViewController()
     private let sunburst = SunburstViewController()
     private lazy var browser = BrowserContainerViewController(fileList: fileList, sunburst: sunburst)
-    private let diskScanner = DiskUsageScanner()
+    private let diskScanner: DiskUsageScanner
     private let fileOperations: ResponsiveFileOperations
     private let clipboard: FileClipboard
     private var fileOperationCancellation = IOCancellation()
@@ -76,6 +76,15 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
         self.shortcuts = shortcuts
         self.clipboard = clipboard
         self.fileOperations = ResponsiveFileOperations(backend: fileOperations)
+        #if DEBUG
+        if ScreenshotLaunch.isActive {
+            diskScanner = DiskUsageScanner(options: DiskUsageScanOptions(useLogicalSize: true))
+        } else {
+            diskScanner = DiskUsageScanner()
+        }
+        #else
+        diskScanner = DiskUsageScanner()
+        #endif
         history = NavigationHistory(current: NavigationSnapshot(url: canonicalHome))
         pathResolver = PathResolver(homeDirectory: canonicalHome)
         frameToRestore = Self.skipsAutosave ? nil : Self.savedFrame()
@@ -1394,6 +1403,14 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
     @objc func copyPath(_ sender: Any?) {
         let urls = selectionURLs()
         guard !urls.isEmpty else { return }
+        #if DEBUG
+        if ScreenshotDemo.isActive {
+            let board = NSPasteboard.general
+            board.clearContents()
+            board.setString(urls.map { ScreenshotDemo.displayPath(for: $0) }.joined(separator: "\n"), forType: .string)
+            return
+        }
+        #endif
         FileOpening.copyPaths(urls)
     }
 
@@ -1978,7 +1995,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
     func prepareScreenshotScene(_ scene: ScreenshotScene) {
         switch scene {
         case .list:
-            openFolder(ScreenshotDemo.listFolder(in: homeURL))
+            seedScreenshotHistory(through: [
+                homeURL.appendingPathComponent("Documents", isDirectory: true),
+                ScreenshotDemo.listFolder(in: homeURL)
+            ])
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
                 guard let self else { return }
                 self.fileList.restore(
@@ -1986,6 +2006,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
                     scroll: 0,
                     scrollSelectionIntoView: true
                 )
+                self.window?.makeKeyAndOrderFront(nil)
             }
         case .sunburst:
             goHome(nil)
@@ -1993,24 +2014,36 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
                 toggleDiskSpace(nil)
             }
         case .path:
-            goHome(nil)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+            seedScreenshotHistory(through: [
+                homeURL.appendingPathComponent("Documents", isDirectory: true),
+                ScreenshotDemo.pathFolder(in: homeURL)
+            ])
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
                 guard let self else { return }
                 self.beginPathEditing(nil)
-                self.breadcrumb.setEditingText("~/Doc")
+                self.breadcrumb.setEditingText("~/Pictures/Iceland")
                 Task { await self.breadcrumb.completeEditingTab() }
+                self.window?.makeKeyAndOrderFront(nil)
             }
         case .copy:
-            fileList.showFileOperationProgress(
-                FileOperationProgress(
-                    verb: "Copying",
-                    currentName: "Travel Photos.zip",
-                    completedBytes: 768_000_000,
-                    totalBytes: 1_280_000_000,
-                    completedItems: 0,
-                    totalItems: 1
+            seedScreenshotHistory(through: [
+                ScreenshotDemo.copyFolder(in: homeURL)
+            ])
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+                guard let self else { return }
+                let total = ScreenshotDemo.copyFileSize()
+                self.fileList.showFileOperationProgress(
+                    FileOperationProgress(
+                        verb: "Copying",
+                        currentName: ScreenshotDemo.copyFileName(),
+                        completedBytes: Int64(Double(total) * 0.6),
+                        totalBytes: total,
+                        completedItems: 0,
+                        totalItems: 1
+                    )
                 )
-            )
+                self.window?.makeKeyAndOrderFront(nil)
+            }
         case .settings, .onboarding:
             break
         }
@@ -2020,6 +2053,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
         guard let window else { return }
         window.setContentSize(size)
         pinSidebarIfNeeded()
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    private func seedScreenshotHistory(through urls: [URL]) {
+        for url in urls {
+            openFolder(url)
+        }
     }
     #endif
 

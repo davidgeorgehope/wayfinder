@@ -2,7 +2,7 @@
 
 Screenshot mode is Debug only. Release builds ignore every flag on this page.
 
-The capture Mac can stay at its current resolution. `--screenshot-out` renders the window at 2x backing scale and writes a PNG.
+The capture display is 1920×1080 at 1x. Do not change that resolution. Capture the real window with `screencapture`; do not use an offscreen 2x render.
 
 ## Launch
 
@@ -12,13 +12,12 @@ From a Debug build of `Wayfinder.app`:
 Wayfinder.app/Contents/MacOS/Wayfinder \
   --screenshot-demo \
   --screenshot-scene list \
-  --screenshot-size 1280x800 \
-  --screenshot-out /tmp/wayfinder-list.png
+  --screenshot-size 1280x800
 ```
 
-`--screenshot-demo` builds a fixture home with realistic names, types, dates, and sparse files so sizes read as megabytes and gigabytes without using that much disk. Nested folders give the Disk Space sunburst a richer tree. This fixture is separate from `--ui-testing`, so existing UI tests keep their own home.
+`--screenshot-demo` builds a fixture home with realistic names, types, dates, and sparse files so sizes read as megabytes and gigabytes without using that much disk. The Disk Space scan uses logical size in this mode so those sparse files still fill the chart. Nested folders give the sunburst many wedges. This fixture is separate from `--ui-testing`, so existing UI tests keep their own home.
 
-The sidebar lists only demo volumes, **Macintosh HD** and **Travel SSD**. It does not list the host's mounted volumes. Settings ▸ Folder Access shows `/Users/alex`. Breadcrumb titles stay Home, Documents, and so on.
+The sidebar lists only demo volumes, **Macintosh HD** and **Travel SSD**. It does not list the host's mounted volumes. Settings ▸ Folder Access shows `/Users/alex`. Displayed paths use `/Users/alex/...`, and the sunburst root is named Home.
 
 ## Scenes
 
@@ -26,22 +25,26 @@ The sidebar lists only demo volumes, **Macintosh HD** and **Travel SSD**. It doe
 
 | Scene | What it shows |
 | --- | --- |
-| `list` | Documents ▸ Projects, a couple of levels deep, with one row selected |
+| `list` | Documents ▸ Projects with a full listing and one row selected. Back is enabled. |
 | `sunburst` | Disk Space for Home |
-| `path` | The path field editing `~/Doc` after Tab completion |
-| `copy` | A frozen copy banner at about 60% |
+| `path` | Documents ▸ Projects, with the path field completing `~/Pictures/Iceland 2026/` |
+| `copy` | Movies, with a frozen copy banner for `Family Reunion.mov` at about 60% |
 | `settings` | Settings on the Shortcuts pane |
 | `onboarding` | The first-run Home grant screen |
 
 If the scene flag is omitted, `list` is used.
 
-## Size and output
+## Size and capture
 
 `--screenshot-size WxH` sets the window content size in points.
 
-`--screenshot-out <path>` waits for the scene to settle, renders at 2x with `NSBitmapImageRep` and `cacheDisplay`, writes a PNG, and prints the final path. If the requested folder is not writable inside the sandbox, the file is written in the app's temporary directory and that path is printed instead.
+After the scene is on screen, capture the real window:
 
-`cacheDisplay` can miss toolbar items, the source-list material, or other window chrome that is not part of the content view. If a 2x offscreen capture of the toolbar or sidebar looks incomplete, treat that as a renderer limit and capture those regions another way.
+```sh
+screencapture -o -l "$(osascript -e 'tell application "System Events" to get id of window 1 of process "Wayfinder"')" /tmp/wayfinder-list.png
+```
+
+`screencapture -l` needs the window number. If the AppleScript lookup is unavailable, use the number from Accessibility Inspector or `CGWindowListCopyWindowInfo`.
 
 ## Flags that stay in Debug
 

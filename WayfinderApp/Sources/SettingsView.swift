@@ -43,6 +43,7 @@ final class SettingsModel: ObservableObject {
     @Published var recordingAction: NavigationAction?
     @Published var resetMessage: String?
     @Published var shortcutMessage: String?
+    @Published var conflictAction: NavigationAction?
     private let store: ViewSettingsStore
     private let shortcuts: NavigationShortcutStore
     private var observer: NSObjectProtocol?
@@ -119,6 +120,7 @@ final class SettingsModel: ObservableObject {
     func beginRecording(_ action: NavigationAction) {
         stopRecording()
         shortcutMessage = nil
+        conflictAction = nil
         recordingAction = action
         recordMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self else { return event }
@@ -131,6 +133,7 @@ final class SettingsModel: ObservableObject {
             }
             if let owner = self.shortcuts.conflict(rebinding: action, to: chord) {
                 self.shortcutMessage = "\(chord.displayName) is already used by \(owner.title)."
+                self.conflictAction = action
                 self.stopRecording()
                 return nil
             }
@@ -144,6 +147,7 @@ final class SettingsModel: ObservableObject {
     func resetShortcuts() {
         stopRecording()
         shortcutMessage = nil
+        conflictAction = nil
         shortcuts.reset()
         NotificationCenter.default.post(name: .wayfinderNavigationShortcutsChanged, object: shortcuts)
     }
@@ -262,14 +266,21 @@ struct SettingsView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Picker("Settings pane", selection: $panes.pane) {
-                ForEach(SettingsPane.allCases) { pane in
-                    Text(pane.title)
-                        .tag(pane)
-                        .accessibilityIdentifier("settings.pane.\(pane.rawValue)")
+            HStack {
+                Spacer(minLength: 0)
+                Picker("Settings pane", selection: $panes.pane) {
+                    ForEach(SettingsPane.allCases) { pane in
+                        Text(pane.title)
+                            .tag(pane)
+                            .accessibilityIdentifier("settings.pane.\(pane.rawValue)")
+                    }
                 }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .accessibilityLabel("Settings pane")
+                .frame(width: 340)
+                Spacer(minLength: 0)
             }
-            .pickerStyle(.segmented)
             .padding(.horizontal, 16)
             .padding(.top, 12)
             .padding(.bottom, 8)
@@ -287,7 +298,7 @@ struct SettingsView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
-        .frame(width: 480, height: 420)
+        .frame(width: 520, height: 600)
         .onAppear {
             model.reload()
             accessModel.reload()
@@ -330,38 +341,39 @@ struct SettingsView: View {
     private var shortcutsPane: some View {
         Form {
             ForEach(NavigationAction.allCases, id: \.self) { action in
-                HStack {
-                    Text(action.title)
-                    Spacer()
-                    Text(model.recordingAction == action ? "Press shortcut…" : (model.shortcutLabels[action] ?? ""))
-                        .foregroundStyle(.secondary)
-                        .accessibilityIdentifier("settings.shortcut.\(action.rawValue)")
-                    Button(model.recordingAction == action ? "Cancel" : "Rebind") {
-                        if model.recordingAction == action {
-                            model.stopRecording()
-                        } else {
-                            model.beginRecording(action)
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack {
+                        Text(action.title)
+                        Spacer()
+                        Text(model.recordingAction == action ? "Press shortcut…" : (model.shortcutLabels[action] ?? ""))
+                            .foregroundStyle(.secondary)
+                            .accessibilityIdentifier("settings.shortcut.\(action.rawValue)")
+                        Button(model.recordingAction == action ? "Cancel" : "Rebind") {
+                            if model.recordingAction == action {
+                                model.stopRecording()
+                            } else {
+                                model.beginRecording(action)
+                            }
                         }
+                        .accessibilityIdentifier("settings.shortcut.\(action.rawValue).rebind")
                     }
-                    .accessibilityIdentifier("settings.shortcut.\(action.rawValue).rebind")
+                    if model.conflictAction == action, let shortcutMessage = model.shortcutMessage {
+                        Text(shortcutMessage)
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("settings.shortcut.conflict")
+                    }
                 }
             }
-            Button("Reset navigation shortcuts") {
+            Button("Reset Shortcuts") {
                 model.resetShortcuts()
             }
             .accessibilityIdentifier("settings.shortcut.reset")
-            if let shortcutMessage = model.shortcutMessage {
-                Text(shortcutMessage)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("settings.shortcut.conflict")
-            } else {
-                Text("Click Rebind, then press the new keys. Escape cancels.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            Text("Click Rebind, then press the new keys. Escape cancels.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .formStyle(.grouped)
         .padding(.horizontal, 8)
@@ -370,8 +382,6 @@ struct SettingsView: View {
 
     private var folderAccessPane: some View {
         Form {
-            Text("Folder Access")
-                .accessibilityIdentifier("settings.folderAccess")
             if accessModel.locations.isEmpty {
                 Text("No folders granted yet. Grant Home to open Desktop, Documents, and Downloads.")
                     .foregroundStyle(.secondary)

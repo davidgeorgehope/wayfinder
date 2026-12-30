@@ -76,9 +76,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         alert.messageText = "A file transfer is still running."
         alert.informativeText = "Quitting now stops the copy or move. Items already finished stay where they are."
         alert.alertStyle = .warning
-        alert.addButton(withTitle: "Quit")
-        alert.addButton(withTitle: "Cancel")
-        return alert.runModal() == .alertFirstButtonReturn ? .terminateNow : .terminateCancel
+        alert.addButton(withTitle: "Keep Copying")
+        alert.addButton(withTitle: "Quit Anyway")
+        return alert.runModal() == .alertSecondButtonReturn ? .terminateNow : .terminateCancel
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -107,7 +107,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let window = NSWindow(contentViewController: host)
             window.title = "Settings"
             window.styleMask = [.titled, .closable]
-            window.setContentSize(NSSize(width: 480, height: 420))
+            window.setContentSize(NSSize(width: 520, height: 600))
             window.setAccessibilityIdentifier("settings.window")
             window.isReleasedWhenClosed = false
             settingsWindow = window
@@ -227,20 +227,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } else {
             controller.prepareScreenshotScene(scene)
         }
-        guard let path = ScreenshotLaunch.outputPath else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
-            let window: NSWindow?
-            if scene == .settings {
-                window = self.settingsWindow
-            } else {
-                window = controller.window
-            }
-            guard let window else { return }
-            do {
-                try ScreenshotDemo.writePNG(of: window, to: path)
-            } catch {
-                fputs("screenshot failed: \(error.localizedDescription)\n", stderr)
-            }
+        NSApp.activate()
+        if scene == .settings {
+            settingsWindow?.makeKeyAndOrderFront(nil)
+        } else {
+            controller.window?.makeKeyAndOrderFront(nil)
         }
     }
     #endif
