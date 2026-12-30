@@ -1,7 +1,7 @@
 import AppKit
 import WayfinderCore
 
-final class FileListViewController: NSViewController, NSTableViewDataSource, NSTableViewDelegate, NSTextFieldDelegate {
+final class FileListViewController: NSViewController, NSTableViewDataSource, NSTableViewDelegate, NSTextFieldDelegate, NSSearchFieldDelegate {
     var onOpen: ((DirectoryItem) -> Void)?
     var onSortChange: ((SortKey, Bool) -> Void)?
     var onGrant: (() -> Void)?
