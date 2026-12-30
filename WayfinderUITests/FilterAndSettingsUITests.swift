@@ -34,8 +34,8 @@ final class FilterAndSettingsUITests: XCTestCase {
         app.typeKey(",", modifierFlags: .command)
         let settings = app.windows["Settings"]
         XCTAssertTrue(settings.waitForExistence(timeout: 6), app.debugDescription)
-        let shortcuts = settings.buttons["Shortcuts"]
-        XCTAssertTrue(shortcuts.waitForExistence(timeout: 4), app.debugDescription)
+        let shortcuts = settingsPane("shortcuts", title: "Shortcuts", in: settings)
+        XCTAssertTrue(shortcuts.waitForExistence(timeout: 4), "Settings should show a Shortcuts pane. \(settings.debugDescription)")
         shortcuts.click()
         XCTAssertTrue(
             settings.descendants(matching: .any)["settings.shortcut.rename"].waitForExistence(timeout: 4)
@@ -47,5 +47,15 @@ final class FilterAndSettingsUITests: XCTestCase {
 
     private func row(_ name: String) -> XCUIElement {
         app.tables["fileList"].staticTexts[name]
+    }
+
+    private func settingsPane(_ pane: String, title: String, in settings: XCUIElement) -> XCUIElement {
+        let identified = settings.descendants(matching: .any)["settings.pane.\(pane)"]
+        if identified.exists { return identified }
+        let radio = settings.radioButtons[title]
+        if radio.exists { return radio }
+        let button = settings.buttons[title]
+        if button.exists { return button }
+        return settings.descendants(matching: .any)[title]
     }
 }

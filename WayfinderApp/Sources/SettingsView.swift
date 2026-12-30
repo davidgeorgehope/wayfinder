@@ -264,7 +264,9 @@ struct SettingsView: View {
         VStack(spacing: 0) {
             Picker("Settings pane", selection: $panes.pane) {
                 ForEach(SettingsPane.allCases) { pane in
-                    Text(pane.title).tag(pane)
+                    Text(pane.title)
+                        .tag(pane)
+                        .accessibilityIdentifier("settings.pane.\(pane.rawValue)")
                 }
             }
             .pickerStyle(.segmented)

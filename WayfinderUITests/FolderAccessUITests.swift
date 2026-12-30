@@ -56,14 +56,27 @@ final class FolderAccessUITests: XCTestCase {
     }
 
     private func openSettingsPane(_ title: String, in settings: XCUIElement) {
-        let pane = settings.buttons[title]
-        if pane.waitForExistence(timeout: 2) {
-            pane.click()
+        let paneID: String
+        switch title {
+        case "Folder Access": paneID = "settings.pane.folderAccess"
+        case "Shortcuts": paneID = "settings.pane.shortcuts"
+        default: paneID = "settings.pane.general"
+        }
+        let identified = settings.descendants(matching: .any)[paneID]
+        if identified.waitForExistence(timeout: 2) {
+            identified.click()
             return
         }
         let radio = settings.radioButtons[title]
-        if radio.exists {
+        if radio.waitForExistence(timeout: 2) {
             radio.click()
+            return
         }
+        let button = settings.buttons[title]
+        if button.exists {
+            button.click()
+            return
+        }
+        settings.descendants(matching: .any)[title].click()
     }
 }
