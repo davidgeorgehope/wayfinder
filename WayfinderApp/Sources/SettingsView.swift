@@ -370,6 +370,8 @@ struct SettingsView: View {
 
     private var folderAccessPane: some View {
         Form {
+            Text("Folder Access")
+                .accessibilityIdentifier("settings.folderAccess")
             if accessModel.locations.isEmpty {
                 Text("No folders granted yet. Grant Home to open Desktop, Documents, and Downloads.")
                     .foregroundStyle(.secondary)

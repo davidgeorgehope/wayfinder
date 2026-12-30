@@ -22,20 +22,20 @@ final class FolderAccessUITests: XCTestCase {
         let settings = app.windows["Settings"]
         XCTAssertTrue(settings.waitForExistence(timeout: 6), app.debugDescription)
         openSettingsPane("Folder Access", in: settings)
-        XCTAssertTrue(
-            settings.descendants(matching: .any)["settings.folderAccess"].waitForExistence(timeout: 4)
-                || settings.staticTexts["Folder Access"].waitForExistence(timeout: 2),
-            app.debugDescription
-        )
-        XCTAssertTrue(
-            settings.descendants(matching: .any)["settings.folderAccess.empty"].waitForExistence(timeout: 4)
-                || settings.staticTexts["No folders granted yet. Grant Home to open Desktop, Documents, and Downloads."].exists,
-            app.debugDescription
-        )
         let grantAnother = settings.buttons["settings.folderAccess.grantAnother"].exists
             ? settings.buttons["settings.folderAccess.grantAnother"]
             : settings.buttons["Grant Another Folder…"]
-        XCTAssertTrue(grantAnother.waitForExistence(timeout: 4), app.debugDescription)
+        XCTAssertTrue(grantAnother.waitForExistence(timeout: 4), settings.debugDescription)
+        XCTAssertTrue(
+            settings.descendants(matching: .any)["settings.folderAccess.empty"].waitForExistence(timeout: 4)
+                || settings.staticTexts["No folders granted yet. Grant Home to open Desktop, Documents, and Downloads."].exists,
+            settings.debugDescription
+        )
+        XCTAssertTrue(
+            settings.descendants(matching: .any)["settings.folderAccess"].exists
+                || settings.staticTexts["Folder Access"].exists,
+            settings.debugDescription
+        )
         XCTAssertFalse(settings.buttons["settings.folderAccess.revoke"].exists)
         app.terminate()
     }
@@ -50,8 +50,10 @@ final class FolderAccessUITests: XCTestCase {
         XCTAssertTrue(settings.waitForExistence(timeout: 6), app.debugDescription)
         XCTAssertTrue(settings.buttons["Reset all folder views"].waitForExistence(timeout: 4) || settings.buttons["settings.resetFolderViews"].exists)
         openSettingsPane("Folder Access", in: settings)
-        let grantAnother = settings.buttons["Grant Another Folder…"]
-        XCTAssertTrue(grantAnother.waitForExistence(timeout: 4), app.debugDescription)
+        let grantAnother = settings.buttons["settings.folderAccess.grantAnother"].exists
+            ? settings.buttons["settings.folderAccess.grantAnother"]
+            : settings.buttons["Grant Another Folder…"]
+        XCTAssertTrue(grantAnother.waitForExistence(timeout: 4), settings.debugDescription)
         app.terminate()
     }
 

@@ -40,7 +40,7 @@ final class FilterAndSettingsUITests: XCTestCase {
         XCTAssertTrue(
             settings.descendants(matching: .any)["settings.shortcut.rename"].waitForExistence(timeout: 4)
                 || settings.staticTexts["F2"].waitForExistence(timeout: 2),
-            "Rename should be remappable and default to F2. \(app.debugDescription)"
+            "Rename should be remappable and default to F2. \(settings.debugDescription)"
         )
         XCTAssertTrue(settings.buttons["settings.shortcut.reset"].exists || settings.buttons["Reset navigation shortcuts"].exists)
     }
