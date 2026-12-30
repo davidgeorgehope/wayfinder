@@ -82,6 +82,125 @@ final class SunburstLayoutTests: XCTestCase {
         XCTAssertEqual(wrapped?.depth, 1)
     }
 
+    func testPlacedLabelBoxesStayInsideTheirWedgesAndDoNotOverlap() {
+        let movies = folder("Movies", size: 40, children: [
+            file("Harbor", size: 8),
+            file("Reel", size: 7),
+            file("Clip", size: 6),
+            folder("Edits", size: 19, children: [
+                file("Cut", size: 10),
+                file("Grade", size: 9)
+            ])
+        ])
+        let pictures = folder("Pictures", size: 30, children: [
+            folder("Trips", size: 18, children: [file("Day", size: 18)]),
+            folder("Raw", size: 12, children: [file("Frame", size: 12)])
+        ])
+        let downloads = folder("Downloads", size: 20, children: [
+            folder("Installers", size: 11, children: [file("Editor", size: 11)]),
+            file("Archive", size: 9)
+        ])
+        let root = folder("Home", size: 90, children: [movies, pictures, downloads])
+        let layout = SunburstLayout(root: root, maxDepth: 4, minimumAngle: 0)
+        let chartRadius = 280.0
+        let center = 300.0
+        let placed = SunburstLabelLayout.placeAll(
+            layout: layout,
+            chartRadius: chartRadius,
+            centerX: center,
+            centerY: center,
+            measure: Self.measure
+        )
+        XCTAssertFalse(placed.isEmpty)
+        for label in placed {
+            let arc = try! XCTUnwrap(layout.arcs.first { $0.id == label.arcID })
+            let bounds = try! XCTUnwrap(SunburstLabelLayout.drawnBounds(for: arc, layout: layout, chartRadius: chartRadius))
+            XCTAssertTrue(
+                SunburstLabelLayout.boxFits(
+                    label,
+                    start: bounds.start,
+                    end: bounds.end,
+                    inner: bounds.inner,
+                    outer: bounds.outer,
+                    centerX: center,
+                    centerY: center
+                ),
+                label.text
+            )
+            for corner in label.corners {
+                let dx = corner.x - center
+                let dy = corner.y - center
+                let radius = hypot(dx, dy)
+                XCTAssertGreaterThanOrEqual(radius, bounds.inner)
+                XCTAssertLessThanOrEqual(radius, bounds.outer)
+            }
+        }
+        for (index, label) in placed.enumerated() {
+            for other in placed.dropFirst(index + 1) {
+                XCTAssertFalse(SunburstLabelLayout.boxesOverlap(label, other), "\(label.text) overlaps \(other.text)")
+            }
+        }
+    }
+
+    func testNarrowWedgeOmitsALabelShorterThanSixTruncatedCharacters() {
+        let root = folder("Home", size: 100, children: [
+            file("Documents", size: 99),
+            file("X", size: 1)
+        ])
+        let layout = SunburstLayout(root: root, maxDepth: 2, minimumAngle: 0)
+        let tiny = try! XCTUnwrap(layout.arcs.first { $0.node.name == "X" })
+        let placed = SunburstLabelLayout.place(
+            arc: tiny,
+            layout: layout,
+            chartRadius: 280,
+            centerX: 300,
+            centerY: 300,
+            occupied: [],
+            measure: Self.measure
+        )
+        XCTAssertNil(placed)
+    }
+
+    func testLongNameTruncatesOnlyWhenSixCharactersFit() {
+        let root = folder("Home", size: 100, children: [
+            file("Family Reunion Extra Long Take.mov", size: 12),
+            file("Other", size: 88)
+        ])
+        let layout = SunburstLayout(root: root, maxDepth: 2, minimumAngle: 0)
+        let arc = try! XCTUnwrap(layout.arcs.first { $0.node.name.hasPrefix("Family") })
+        let placed = try! XCTUnwrap(
+            SunburstLabelLayout.place(
+                arc: arc,
+                layout: layout,
+                chartRadius: 280,
+                centerX: 300,
+                centerY: 300,
+                occupied: [],
+                measure: Self.measure
+            )
+        )
+        XCTAssertNotEqual(placed.text, arc.node.name)
+        XCTAssertTrue(placed.text.hasSuffix("…"))
+        let stem = String(placed.text.dropLast())
+        XCTAssertGreaterThanOrEqual(stem.count, SunburstLabelLayout.minimumTruncatedCharacters)
+        let bounds = try! XCTUnwrap(SunburstLabelLayout.drawnBounds(for: arc, layout: layout, chartRadius: 280))
+        XCTAssertTrue(
+            SunburstLabelLayout.boxFits(
+                placed,
+                start: bounds.start,
+                end: bounds.end,
+                inner: bounds.inner,
+                outer: bounds.outer,
+                centerX: 300,
+                centerY: 300
+            )
+        )
+    }
+
+    private static func measure(_ text: String, _ fontSize: Double) -> SunburstLabelMetrics {
+        SunburstLabelMetrics(width: Double(text.count) * fontSize * 0.62, height: fontSize + 3)
+    }
+
     private func file(_ name: String, size: Int64) -> DiskUsageNode {
         DiskUsageNode(
             url: URL(fileURLWithPath: "/tmp/\(name)"),

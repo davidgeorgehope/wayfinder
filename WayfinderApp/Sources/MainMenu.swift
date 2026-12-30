@@ -40,6 +40,9 @@ enum MainMenu {
         apply(shortcuts.chords(for: .openSelection).first, to: go.items.first(where: { $0.title == "Open" && $0.action == #selector(MainWindowController.openSelected(_:)) }))
         apply(shortcuts.chords(for: .home).first, to: go.item(withTitle: "Home"))
         apply(shortcuts.chords(for: .editPath).first, to: go.item(withTitle: "Go to Folder…"))
+        if let edit = NSApp.mainMenu?.item(withTitle: "Edit")?.submenu {
+            apply(shortcuts.chords(for: .rename).first, to: edit.item(withTitle: "Rename"))
+        }
     }
 
     private static func apply(_ chord: KeyChord?, to item: NSMenuItem?) {
@@ -60,6 +63,8 @@ enum MainMenu {
             item.keyEquivalent = functionKey(NSUpArrowFunctionKey)
         case .downArrow:
             item.keyEquivalent = functionKey(NSDownArrowFunctionKey)
+        case .function(let number):
+            item.keyEquivalent = functionKey(NSF1FunctionKey + (number - 1))
         }
         var mask: NSEvent.ModifierFlags = []
         if chord.command { mask.insert(.command) }
@@ -136,6 +141,8 @@ enum MainMenu {
         menu.addItem(.separator())
         menu.addItem(withTitle: "Duplicate", action: #selector(MainWindowController.duplicateSelection(_:)), keyEquivalent: "d")
         menu.addItem(withTitle: "Rename", action: #selector(MainWindowController.renameSelection(_:)), keyEquivalent: functionKey(NSF2FunctionKey))
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Filter This Folder", action: #selector(MainWindowController.beginFilter(_:)), keyEquivalent: "f")
         return menu
     }
 

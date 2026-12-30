@@ -160,6 +160,7 @@ final class SunburstView: NSView, QLPreviewPanelDataSource, QLPreviewPanelDelega
             let hovered = arc.node.id == hoveredID
             drawArc(arc, layout: frame.layout, center: center, radius: radius, hovered: hovered, in: context)
         }
+        drawWedgeLabels(layout: frame.layout, center: center, radius: radius)
         drawCenter(center: center, radius: radius * CGFloat(frame.layout.centerRadius), in: context)
         context.restoreGState()
     }
@@ -353,7 +354,6 @@ final class SunburstView: NSView, QLPreviewPanelDataSource, QLPreviewPanelDelega
                 context.setLineWidth(hovered ? 2 : 1)
                 context.strokePath()
             }
-            drawWedgeLabel(arc.node.name, startAngle: 0, endAngle: 2 * Double.pi, inner: inner, outer: outer, center: center, fill: color)
             return
         }
         let gap = min(0.012, span * 0.08)
@@ -372,7 +372,6 @@ final class SunburstView: NSView, QLPreviewPanelDataSource, QLPreviewPanelDelega
             context.setLineWidth(hovered ? 2 : 1)
             context.strokePath()
         }
-        drawWedgeLabel(arc.node.name, startAngle: start, endAngle: end, inner: inner, outer: outer, center: center, fill: color)
     }
 
     private func drawCenter(center: CGPoint, radius: CGFloat, in context: CGContext) {
@@ -408,69 +407,37 @@ final class SunburstView: NSView, QLPreviewPanelDataSource, QLPreviewPanelDelega
         return node.name
     }
 
-    /// Places a high-contrast name in wedges wide and deep enough to read.
-    /// Thin rings and narrow slices stay unlabeled so the chart stays clear.
-    private func drawWedgeLabel(
-        _ name: String,
-        startAngle: Double,
-        endAngle: Double,
-        inner: CGFloat,
-        outer: CGFloat,
-        center: CGPoint,
-        fill: NSColor
-    ) {
-        let span = endAngle - startAngle
-        let thickness = outer - inner
-        let midRadius = (inner + outer) / 2
-        let arcWidth = CGFloat(span) * midRadius
-        guard thickness >= 18, arcWidth >= 44, !name.isEmpty else { return }
-
-        let fontSize: CGFloat = thickness >= 28 && arcWidth >= 72 ? 11 : 10
-        let font = NSFont.systemFont(ofSize: fontSize, weight: .semibold)
-        let maxWidth = min(arcWidth - 10, max(36, arcWidth * 0.82))
-        guard let label = fittedLabel(name, font: font, maxWidth: maxWidth) else { return }
-
-        let colors = wedgeLabelColors(on: fill)
-        let shadow = NSShadow()
-        shadow.shadowColor = colors.shadow
-        shadow.shadowBlurRadius = 1.5
-        shadow.shadowOffset = .zero
-        let attributes: [NSAttributedString.Key: Any] = [
-            .font: font,
-            .foregroundColor: colors.text,
-            .shadow: shadow
-        ]
-        let size = (label as NSString).size(withAttributes: attributes)
-        guard size.width <= maxWidth + 0.5, size.height <= thickness - 4 else { return }
-
-        let midAngle = (startAngle + endAngle) / 2
-        let point = CGPoint(
-            x: center.x + CGFloat(sin(midAngle)) * midRadius,
-            y: center.y + CGFloat(cos(midAngle)) * midRadius
-        )
-        let rect = NSRect(
-            x: point.x - size.width / 2,
-            y: point.y - size.height / 2,
-            width: size.width,
-            height: size.height
-        )
-        (label as NSString).draw(in: rect, withAttributes: attributes)
-    }
-
-    private func fittedLabel(_ text: String, font: NSFont, maxWidth: CGFloat) -> String? {
-        let attributes: [NSAttributedString.Key: Any] = [.font: font]
-        if (text as NSString).size(withAttributes: attributes).width <= maxWidth {
-            return text
+    /// Draws a name only when its measured box fits inside the wedge.
+    /// Hover and the footer still show names that are omitted here.
+    private func drawWedgeLabels(layout: SunburstLayout, center: CGPoint, radius: CGFloat) {
+        let placed = SunburstLabelLayout.placeAll(
+            layout: layout,
+            chartRadius: Double(radius),
+            centerX: Double(center.x),
+            centerY: Double(center.y)
+        ) { text, fontSize in
+            let font = NSFont.systemFont(ofSize: CGFloat(fontSize), weight: .semibold)
+            let size = (text as NSString).size(withAttributes: [.font: font])
+            return SunburstLabelMetrics(width: Double(size.width) + 2, height: Double(size.height) + 2)
         }
-        var stem = text
-        while stem.count > 1 {
-            stem.removeLast()
-            let candidate = stem.trimmingCharacters(in: .whitespaces) + "…"
-            if (candidate as NSString).size(withAttributes: attributes).width <= maxWidth {
-                return candidate
-            }
+        for label in placed {
+            guard let arc = layout.arcs.first(where: { $0.id == label.arcID }) else { continue }
+            let hovered = arc.node.id == hoveredID
+            let fill = SunburstPalette.color(for: arc.node, hovered: hovered, dark: isDark)
+            let font = NSFont.systemFont(ofSize: CGFloat(label.fontSize), weight: .semibold)
+            let colors = wedgeLabelColors(on: fill)
+            let shadow = NSShadow()
+            shadow.shadowColor = colors.shadow
+            shadow.shadowBlurRadius = 1.5
+            shadow.shadowOffset = .zero
+            let attributes: [NSAttributedString.Key: Any] = [
+                .font: font,
+                .foregroundColor: colors.text,
+                .shadow: shadow
+            ]
+            let rect = NSRect(x: label.x, y: label.y, width: label.width, height: label.height)
+            (label.text as NSString).draw(in: rect, withAttributes: attributes)
         }
-        return nil
     }
 
     private func wedgeLabelColors(on fill: NSColor) -> (text: NSColor, shadow: NSColor) {

@@ -1,7 +1,7 @@
 import AppKit
 import WayfinderCore
 
-final class FileListViewController: NSViewController, NSTableViewDataSource, NSTableViewDelegate, NSTextFieldDelegate {
+final class FileListViewController: NSViewController, NSTableViewDataSource, NSTableViewDelegate, NSTextFieldDelegate, NSSearchFieldDelegate {
     var onOpen: ((DirectoryItem) -> Void)?
     var onSortChange: ((SortKey, Bool) -> Void)?
     var onGrant: (() -> Void)?
@@ -49,6 +49,12 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
     }()
 
     private var items: [DirectoryItem] = []
+    private var unfilteredItems: [DirectoryItem] = []
+    private var filterQuery = ""
+    private let filterBar = NSView()
+    private let filterField = NSSearchField()
+    private var filterBarHeight: NSLayoutConstraint?
+    var onFilterChange: (() -> Void)?
     private var pendingCutURLs: [URL] = []
     private var renamingURL: URL?
     private var renameCancelled = false
@@ -145,6 +151,7 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         renamingURL = nil
         publishRenameSelection("")
         items = []
+        unfilteredItems = []
         resetIconLoads()
         tableView.reloadData()
         publishListOrder()
@@ -174,7 +181,8 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
     func display(items: [DirectoryItem], sortKey: SortKey, ascending: Bool) {
         state = .browsing
         stopSpinner()
-        self.items = items
+        unfilteredItems = items
+        self.items = FolderNameFilter.filter(items, query: filterQuery)
         suppressSort = true
         tableView.sortDescriptors = [NSSortDescriptor(key: sortKey.rawValue, ascending: ascending)]
         suppressSort = false
@@ -189,15 +197,71 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         failureLabel.isHidden = true
         retryButton.isHidden = true
         cancelLoadButton.isHidden = true
+        emptyLabel.stringValue = filterQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? "This folder is empty"
+            : "No items match this filter"
         emptyLabel.isHidden = !items.isEmpty
         updateStatus()
         revealFirstRowBelowHeader(force: true)
+    }
+
+    var isFilterVisible: Bool { !filterBar.isHidden }
+
+    var currentFilterQuery: String { filterQuery }
+
+    func beginFilter() {
+        filterBar.isHidden = false
+        filterBarHeight?.constant = 32
+        view.layoutSubtreeIfNeeded()
+        view.window?.makeFirstResponder(filterField)
+        filterField.currentEditor()?.selectAll(nil)
+    }
+
+    func clearFilter(focusList shouldFocus: Bool = true) {
+        filterQuery = ""
+        filterField.stringValue = ""
+        filterBar.isHidden = true
+        filterBarHeight?.constant = 0
+        applyCurrentFilter()
+        if shouldFocus {
+            focusList()
+        }
+    }
+
+    func applyFilterQuery(_ query: String) {
+        filterQuery = query
+        applyCurrentFilter()
+    }
+
+    private func applyCurrentFilter() {
+        guard state == .browsing else { return }
+        items = FolderNameFilter.filter(unfilteredItems, query: filterQuery)
+        tableView.reloadData()
+        publishCutState()
+        publishListOrder()
+        emptyLabel.stringValue = filterQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? "This folder is empty"
+            : "No items match this filter"
+        emptyLabel.isHidden = !items.isEmpty
+        updateStatus()
+        onFilterChange?()
+    }
+
+    @objc private func filterChanged(_ sender: NSSearchField) {
+        applyFilterQuery(sender.stringValue)
+    }
+
+    func controlTextDidChange(_ obj: Notification) {
+        if (obj.object as? NSSearchField) === filterField {
+            applyFilterQuery(filterField.stringValue)
+        }
     }
 
     func showGrant(title: String, message: String, buttonTitle: String = "Grant Folder Access…") {
         state = .grant
         stopSpinner()
         items = []
+        unfilteredItems = []
         tableView.reloadData()
         publishListOrder()
         grantView.configure(title: title, message: message, buttonTitle: buttonTitle)
@@ -215,6 +279,7 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         state = .failure
         stopSpinner()
         items = []
+        unfilteredItems = []
         resetIconLoads()
         publishListOrder()
         failureLabel.stringValue = message
@@ -232,6 +297,7 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         state = .locationIssue
         stopSpinner()
         items = []
+        unfilteredItems = []
         resetIconLoads()
         tableView.reloadData()
         publishListOrder()
@@ -295,6 +361,10 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         guard let index = items.firstIndex(where: { $0.url.representsSameLocation(as: oldURL) }) else { return }
         items[index].url = newURL
         items[index].name = newURL.lastPathComponent
+        if let source = unfilteredItems.firstIndex(where: { $0.url.representsSameLocation(as: oldURL) }) {
+            unfilteredItems[source].url = newURL
+            unfilteredItems[source].name = newURL.lastPathComponent
+        }
         renamingURL = nil
         publishRenameSelection("")
         tableView.reloadData()
@@ -705,11 +775,29 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         statusLabel.font = .systemFont(ofSize: 11)
         statusLabel.textColor = .secondaryLabelColor
         statusLabel.translatesAutoresizingMaskIntoConstraints = false
+
+        filterBar.translatesAutoresizingMaskIntoConstraints = false
+        filterBar.isHidden = true
+        filterField.translatesAutoresizingMaskIntoConstraints = false
+        filterField.placeholderString = "Filter this folder"
+        filterField.target = self
+        filterField.action = #selector(filterChanged(_:))
+        filterField.delegate = self
+        filterField.sendsSearchStringImmediately = true
+        filterField.setAccessibilityIdentifier("fileList.filter")
+        filterField.setAccessibilityLabel("Filter this folder")
+        filterBar.addSubview(filterField)
+        NSLayoutConstraint.activate([
+            filterField.leadingAnchor.constraint(equalTo: filterBar.leadingAnchor, constant: 10),
+            filterField.trailingAnchor.constraint(equalTo: filterBar.trailingAnchor, constant: -10),
+            filterField.centerYAnchor.constraint(equalTo: filterBar.centerYAnchor)
+        ])
     }
 
     private func layoutContents() {
         let statusBar = NSView()
         statusBar.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(filterBar)
         view.addSubview(scrollView)
         view.addSubview(grantView)
         view.addSubview(locationStatus)
@@ -734,8 +822,15 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         scrollProbe.translatesAutoresizingMaskIntoConstraints = false
         statusBar.addSubview(scrollProbe)
 
+        let filterHeight = filterBar.heightAnchor.constraint(equalToConstant: 0)
+        filterBarHeight = filterHeight
         NSLayoutConstraint.activate([
-            scrollView.topAnchor.constraint(equalTo: view.topAnchor),
+            filterBar.topAnchor.constraint(equalTo: view.topAnchor),
+            filterBar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            filterBar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            filterHeight,
+
+            scrollView.topAnchor.constraint(equalTo: filterBar.bottomAnchor),
             scrollView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             scrollView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             scrollView.bottomAnchor.constraint(equalTo: statusBar.topAnchor),
@@ -882,7 +977,9 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         case .browsing:
             let count = items.count
             let selected = tableView.selectedRowIndexes.count
-            if selected > 0 {
+            if !filterQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                statusLabel.stringValue = "\(count) of \(unfilteredItems.count) items"
+            } else if selected > 0 {
                 statusLabel.stringValue = "\(selected) of \(count) selected"
             } else if count == 1 {
                 statusLabel.stringValue = "1 item"

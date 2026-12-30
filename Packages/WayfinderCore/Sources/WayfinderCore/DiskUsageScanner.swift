@@ -10,17 +10,23 @@ public struct DiskUsageScanOptions: Equatable, Sendable {
     /// Seconds without progress before the scan is treated as unresponsive.
     /// `nil` uses `IOTimeoutPolicy` for the scan root. `0` disables the watchdog.
     public var stallTimeout: TimeInterval?
+    /// When true, count `fileSize` / `ATTR_FILE_DATALENGTH` instead of allocated
+    /// bytes. Used only by the Debug screenshot fixture, whose sparse files
+    /// allocate almost nothing.
+    public var useLogicalSize: Bool
 
     public init(
         yieldEntryInterval: Int = 64,
         yieldTimeInterval: TimeInterval = 0.08,
         useBulkEnumeration: Bool = true,
-        stallTimeout: TimeInterval? = nil
+        stallTimeout: TimeInterval? = nil,
+        useLogicalSize: Bool = false
     ) {
         self.yieldEntryInterval = max(1, yieldEntryInterval)
         self.yieldTimeInterval = yieldTimeInterval
         self.useBulkEnumeration = useBulkEnumeration
         self.stallTimeout = stallTimeout
+        self.useLogicalSize = useLogicalSize
     }
 }
 
@@ -291,12 +297,12 @@ public final class DiskUsageScanner: @unchecked Sendable {
             isDirectory: entry.isDirectory,
             isSymbolicLink: entry.isSymbolicLink,
             isPackage: packageExtension(entry.name, isDirectory: entry.isDirectory),
-            allocatedSize: entry.allocatedSize,
-            privateSize: entry.privateSize,
+            allocatedSize: options.useLogicalSize ? entry.logicalSize : entry.allocatedSize,
+            privateSize: options.useLogicalSize ? nil : entry.privateSize,
             linkCount: entry.linkCount,
             device: entry.device,
             inode: entry.inode,
-            cloneID: entry.cloneID,
+            cloneID: options.useLogicalSize ? nil : entry.cloneID,
             deviceMismatch: false
         )
     }
@@ -321,7 +327,7 @@ public final class DiskUsageScanner: @unchecked Sendable {
             let directory = !symlink && (values.isDirectory ?? false)
             let posix = posixStat(item)
             let links = max(1, values.linkCount ?? posix?.links ?? 1)
-            let size = allocatedSize(values) ?? (posix.map { $0.blocks * 512 } ?? 0)
+            let size = measuredSize(values) ?? (posix.map { $0.blocks * 512 } ?? 0)
             children.append(ListedChild(
                 name: name,
                 url: item,
@@ -347,9 +353,17 @@ public final class DiskUsageScanner: @unchecked Sendable {
             if values.isSymbolicLink == true {
                 return posixStat(url).map { $0.blocks * 512 } ?? 0
             }
-            if let size = allocatedSize(values) { return size }
+            if let size = measuredSize(values) { return size }
         }
         return posixStat(url).map { $0.blocks * 512 } ?? 0
+    }
+
+    private func measuredSize(_ values: URLResourceValues) -> Int64? {
+        if options.useLogicalSize {
+            if let size = values.fileSize { return Int64(max(0, size)) }
+            return nil
+        }
+        return allocatedSize(values)
     }
 
     private func allocatedSize(_ values: URLResourceValues) -> Int64? {

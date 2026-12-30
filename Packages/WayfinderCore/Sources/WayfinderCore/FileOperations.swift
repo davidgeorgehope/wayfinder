@@ -110,6 +110,9 @@ public final class FileOperations: FileOperating {
     public var copyChunkDelay: TimeInterval = 0
     /// Destination items created by the current copy, duplicate, or cross-volume move.
     private var createdDestinations: [(source: URL, destination: URL)] = []
+    /// Item moved to the Trash for an in-progress Replace. Restored if that
+    /// copy or move is cancelled or fails, so the original destination stays.
+    private var pendingReplaced: TrashRecord?
 
     public init(
         fileManager: FileManager = .default,
@@ -406,6 +409,7 @@ public final class FileOperations: FileOperating {
         resolveConflict: (NameConflict) -> ConflictResolution
     ) throws -> TransferOutcome {
         createdDestinations.removeAll()
+        pendingReplaced = nil
         try prepare(destination)
         try ensureDirectory(destination)
         var completed: [TransferItemResult] = []
@@ -457,12 +461,14 @@ public final class FileOperations: FileOperating {
                 case .replace:
                     let existing = destination.appendingPathComponent(targetName)
                     replaced = try trash([existing]).first
+                    pendingReplaced = replaced
                     names = try existingNames(in: destination)
                 }
             }
 
             let target = destination.appendingPathComponent(targetName, isDirectory: isDirectory)
             if fileManager.fileExists(atPath: target.path) {
+                restorePendingReplace()
                 throw FileOperationError.failed("“\(targetName)” already exists. Wayfinder will not overwrite it.")
             }
 
@@ -498,11 +504,13 @@ public final class FileOperations: FileOperating {
                 }
             } catch {
                 cleanupCreatedDestinations()
+                restorePendingReplace()
                 if let operation = error as? FileOperationError {
                     throw operation
                 }
                 throw Self.mapError(error, url: item)
             }
+            pendingReplaced = nil
             names.insert(targetName)
             completed.append(
                 TransferItemResult(source: item, destination: target, mode: effectiveMode, replaced: replaced)
@@ -591,9 +599,22 @@ public final class FileOperations: FileOperating {
         createdDestinations.removeAll()
     }
 
+    /// Puts a Replace victim back after the partial destination is gone.
+    /// Restore ignores the cancelled flag so a stopped transfer still puts
+    /// the original item back.
+    private func restorePendingReplace() {
+        guard let record = pendingReplaced else { return }
+        pendingReplaced = nil
+        let previous = context
+        context = FileOperationContext()
+        try? restore([record])
+        context = previous
+    }
+
     private func throwIfCancelledCleaningUp() throws {
         if context.cancellation.isCancelled {
             cleanupCreatedDestinations()
+            restorePendingReplace()
             throw FileOperationError.cancelled
         }
     }

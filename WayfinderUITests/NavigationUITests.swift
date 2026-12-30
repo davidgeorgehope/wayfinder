@@ -320,9 +320,15 @@ final class NavigationUITests: XCTestCase {
     private func rebindShortcut(_ action: String, to key: String, modifiers: XCUIElement.KeyModifierFlags) {
         app.typeKey(",", modifierFlags: .command)
         let settings = app.windows["Settings"]
-        XCTAssertTrue(settings.waitForExistence(timeout: 6), app.debugDescription)
+        XCTAssertTrue(settings.waitForExistence(timeout: 6))
+        let shortcuts = settings.descendants(matching: .any)["settings.pane.shortcuts"]
+        if shortcuts.waitForExistence(timeout: 2) {
+            shortcuts.click()
+        } else if settings.radioButtons["Shortcuts"].waitForExistence(timeout: 2) {
+            settings.radioButtons["Shortcuts"].click()
+        }
         let rebind = settings.buttons["settings.shortcut.\(action).rebind"]
-        XCTAssertTrue(rebind.waitForExistence(timeout: 4), app.debugDescription)
+        XCTAssertTrue(rebind.waitForExistence(timeout: 4))
         rebind.click()
         app.typeKey(key, modifierFlags: modifiers)
         app.typeKey("w", modifierFlags: .command)

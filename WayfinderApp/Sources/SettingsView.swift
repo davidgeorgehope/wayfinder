@@ -3,12 +3,47 @@ import Combine
 import SwiftUI
 import WayfinderCore
 
+enum SettingsPane: String, CaseIterable, Identifiable {
+    case general
+    case shortcuts
+    case folderAccess
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .general: return "General"
+        case .shortcuts: return "Shortcuts"
+        case .folderAccess: return "Folder Access"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .general: return "gearshape"
+        case .shortcuts: return "keyboard"
+        case .folderAccess: return "folder"
+        }
+    }
+}
+
+final class SettingsPaneStore: ObservableObject {
+    @Published var pane: SettingsPane
+
+    init(pane: SettingsPane = .general) {
+        self.pane = pane
+    }
+}
+
 final class SettingsModel: ObservableObject {
     @Published var showHiddenFiles: Bool
     @Published var foldersOnTop: Bool
     @Published var returnKeyBehavior: ReturnKeyBehavior
     @Published var shortcutLabels: [NavigationAction: String]
     @Published var recordingAction: NavigationAction?
+    @Published var resetMessage: String?
+    @Published var shortcutMessage: String?
+    @Published var conflictAction: NavigationAction?
     private let store: ViewSettingsStore
     private let shortcuts: NavigationShortcutStore
     private var observer: NSObjectProtocol?
@@ -64,14 +99,28 @@ final class SettingsModel: ObservableObject {
         NotificationCenter.default.post(name: .wayfinderViewSettingsChanged, object: store)
     }
 
+    func confirmResetFolderViews() {
+        let alert = NSAlert()
+        alert.messageText = "Reset all folder views?"
+        alert.informativeText = "Every folder will use the default sort, and hidden files will be hidden again."
+        alert.alertStyle = .warning
+        alert.addButton(withTitle: "Reset")
+        alert.addButton(withTitle: "Cancel")
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        reset()
+    }
+
     func reset() {
         store.resetAllOverrides()
         reload()
+        resetMessage = "Folder views were reset."
         NotificationCenter.default.post(name: .wayfinderViewSettingsChanged, object: store)
     }
 
     func beginRecording(_ action: NavigationAction) {
         stopRecording()
+        shortcutMessage = nil
+        conflictAction = nil
         recordingAction = action
         recordMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self else { return event }
@@ -79,10 +128,16 @@ final class SettingsModel: ObservableObject {
                 self.stopRecording()
                 return nil
             }
-            guard let chord = KeyChord(event: event), chord.hasModifier else {
+            guard let chord = KeyChord(event: event), chord.isBindable else {
                 return nil
             }
-            self.shortcuts.rebind(action, to: chord)
+            if let owner = self.shortcuts.conflict(rebinding: action, to: chord) {
+                self.shortcutMessage = "\(chord.displayName) is already used by \(owner.title)."
+                self.conflictAction = action
+                self.stopRecording()
+                return nil
+            }
+            self.shortcuts.rebind(action, to: chord, stealConflicts: false)
             NotificationCenter.default.post(name: .wayfinderNavigationShortcutsChanged, object: self.shortcuts)
             self.stopRecording()
             return nil
@@ -91,6 +146,8 @@ final class SettingsModel: ObservableObject {
 
     func resetShortcuts() {
         stopRecording()
+        shortcutMessage = nil
+        conflictAction = nil
         shortcuts.reset()
         NotificationCenter.default.post(name: .wayfinderNavigationShortcutsChanged, object: shortcuts)
     }
@@ -143,6 +200,11 @@ final class FolderAccessSettingsModel: ObservableObject {
 
     func reload() {
         locations = fileAccess.grantedLocations()
+        #if DEBUG
+        if ScreenshotDemo.isActive, locations.isEmpty {
+            locations = ScreenshotDemo.demoGrantedLocations
+        }
+        #endif
     }
 
     func revoke(_ url: URL) {
@@ -173,23 +235,79 @@ final class FolderAccessSettingsModel: ObservableObject {
     }
 
     func displayName(for url: URL) -> String {
-        if url.representsSameLocation(as: homeURL) {
-            return "Home — \(url.path)"
+        #if DEBUG
+        let path = ScreenshotDemo.displayPath(for: url)
+        #else
+        let path = url.path
+        #endif
+        if url.representsSameLocation(as: homeURL) || path == "/Users/alex" {
+            return "Home — \(path)"
         }
-        return url.path
+        return path
     }
 }
 
 struct SettingsView: View {
     @StateObject private var model: SettingsModel
     @StateObject private var accessModel: FolderAccessSettingsModel
+    @ObservedObject private var panes: SettingsPaneStore
 
-    init(store: ViewSettingsStore, shortcuts: NavigationShortcutStore, fileAccess: FileAccess, homeURL: URL) {
+    init(
+        store: ViewSettingsStore,
+        shortcuts: NavigationShortcutStore,
+        fileAccess: FileAccess,
+        homeURL: URL,
+        panes: SettingsPaneStore
+    ) {
         _model = StateObject(wrappedValue: SettingsModel(store: store, shortcuts: shortcuts))
         _accessModel = StateObject(wrappedValue: FolderAccessSettingsModel(fileAccess: fileAccess, homeURL: homeURL))
+        self.panes = panes
     }
 
     var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Spacer(minLength: 0)
+                Picker("Settings pane", selection: $panes.pane) {
+                    ForEach(SettingsPane.allCases) { pane in
+                        Text(pane.title)
+                            .tag(pane)
+                            .accessibilityIdentifier("settings.pane.\(pane.rawValue)")
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .accessibilityLabel("Settings pane")
+                .frame(width: 340)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 12)
+            .padding(.bottom, 8)
+            .accessibilityIdentifier("settings.panes")
+
+            Group {
+                switch panes.pane {
+                case .general:
+                    generalPane
+                case .shortcuts:
+                    shortcutsPane
+                case .folderAccess:
+                    folderAccessPane
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        }
+        .frame(width: 520, height: 600)
+        .onAppear {
+            model.reload()
+            accessModel.reload()
+        }
+        .onDisappear { model.stopRecording() }
+        .accessibilityIdentifier("settings.form")
+    }
+
+    private var generalPane: some View {
         Form {
             Toggle("Show hidden files", isOn: hiddenBinding)
                 .accessibilityIdentifier("settings.showHiddenFiles")
@@ -201,21 +319,29 @@ struct SettingsView: View {
             }
             .pickerStyle(.radioGroup)
             .accessibilityIdentifier("settings.returnKey")
-            Text("Open is the default: Return opens files and enters folders. Rename starts an inline edit, matching Finder. F2 always renames. On a keyboard without an easy F-row, use Edit ▸ Rename or the context menu.")
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            Text("Folders stay above files unless a folder keeps its own view. Those choices are stored in Wayfinder, never in .DS_Store files.")
+            Text("Return opens files and folders. Rename starts an inline edit. F2 always starts rename unless you change it in Shortcuts.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Button("Reset all folder views") {
-                model.reset()
+                model.confirmResetFolderViews()
             }
             .accessibilityIdentifier("settings.resetFolderViews")
+            if let resetMessage = model.resetMessage {
+                Text(resetMessage)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("settings.resetFolderViews.feedback")
+            }
+        }
+        .formStyle(.grouped)
+        .padding(.horizontal, 8)
+    }
 
-            Section("Navigation shortcuts") {
-                ForEach(NavigationAction.allCases, id: \.self) { action in
+    private var shortcutsPane: some View {
+        Form {
+            ForEach(NavigationAction.allCases, id: \.self) { action in
+                VStack(alignment: .leading, spacing: 4) {
                     HStack {
                         Text(action.title)
                         Spacer()
@@ -231,58 +357,62 @@ struct SettingsView: View {
                         }
                         .accessibilityIdentifier("settings.shortcut.\(action.rawValue).rebind")
                     }
-                }
-                Button("Reset navigation shortcuts") {
-                    model.resetShortcuts()
-                }
-                .accessibilityIdentifier("settings.shortcut.reset")
-                Text("Click Rebind, then press the new keys. Escape cancels. Shortcuts stay on this Mac.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            Section {
-                if accessModel.locations.isEmpty {
-                    Text("No folders granted yet. Grant Home to open Desktop, Documents, and Downloads.")
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("settings.folderAccess.empty")
-                } else {
-                    ForEach(accessModel.locations, id: \.path) { url in
-                        HStack(alignment: .firstTextBaseline) {
-                            Text(accessModel.displayName(for: url))
-                                .lineLimit(2)
-                                .accessibilityIdentifier("settings.folderAccess.location")
-                            Spacer()
-                            Button("Revoke") {
-                                accessModel.revoke(url)
-                            }
-                            .accessibilityIdentifier("settings.folderAccess.revoke")
-                        }
+                    if model.conflictAction == action, let shortcutMessage = model.shortcutMessage {
+                        Text(shortcutMessage)
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("settings.shortcut.conflict")
                     }
                 }
-                Button("Grant Another Folder…") {
-                    accessModel.grantAnotherFolder()
-                }
-                .accessibilityIdentifier("settings.folderAccess.grantAnother")
-            } header: {
-                Text("Folder Access")
-                    .accessibilityIdentifier("settings.folderAccess")
-            } footer: {
-                Text("Wayfinder can only open folders you grant. Revoking a folder takes effect immediately.")
-                    .fixedSize(horizontal: false, vertical: true)
             }
+            Button("Reset Shortcuts") {
+                model.resetShortcuts()
+            }
+            .accessibilityIdentifier("settings.shortcut.reset")
+            Text("Click Rebind, then press the new keys. Escape cancels.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .formStyle(.grouped)
-        .padding(20)
-        .frame(width: 460, height: 680)
-        .onAppear {
-            model.reload()
-            accessModel.reload()
+        .padding(.horizontal, 8)
+        .accessibilityIdentifier("settings.shortcuts")
+    }
+
+    private var folderAccessPane: some View {
+        Form {
+            if accessModel.locations.isEmpty {
+                Text("No folders granted yet. Grant Home to open Desktop, Documents, and Downloads.")
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("settings.folderAccess.empty")
+            } else {
+                ForEach(accessModel.locations, id: \.path) { url in
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(accessModel.displayName(for: url))
+                            .lineLimit(2)
+                            .accessibilityIdentifier("settings.folderAccess.location")
+                        Spacer()
+                        Button("Revoke") {
+                            accessModel.revoke(url)
+                        }
+                        .accessibilityIdentifier("settings.folderAccess.revoke")
+                    }
+                }
+            }
+            Button("Grant Another Folder…") {
+                accessModel.grantAnotherFolder()
+            }
+            .accessibilityIdentifier("settings.folderAccess.grantAnother")
+            Text("Wayfinder can only open folders you grant. Revoking a folder takes effect immediately.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .onDisappear { model.stopRecording() }
-        .accessibilityIdentifier("settings.form")
+        .formStyle(.grouped)
+        .padding(.horizontal, 8)
+        .accessibilityIdentifier("settings.folderAccess")
     }
 
     private var hiddenBinding: Binding<Bool> {

@@ -304,13 +304,13 @@ final class SunburstViewController: NSViewController {
         let size = DiskUsageFormatting.size(shown.allocatedSize)
         let percent = DiskUsageFormatting.percent(shown.fractionOfRoot)
         let items = DiskUsageFormatting.items(shown.itemCount)
-        hudTitle.stringValue = "\(shown.name) — \(size) · \(percent) · \(items)"
+        hudTitle.stringValue = "\(displayName(for: shown)) — \(size) · \(percent) · \(items)"
         if shown.isOther, !shown.groupedNames.isEmpty {
             let preview = shown.groupedNames.prefix(6).joined(separator: ", ")
             let extra = shown.groupedNames.count > 6 ? "…" : ""
             hudPath.stringValue = "Grouped: \(preview)\(extra)"
         } else {
-            hudPath.stringValue = shown.url.path
+            hudPath.stringValue = displayPath(for: shown.url)
         }
     }
 
@@ -324,10 +324,26 @@ final class SunburstViewController: NSViewController {
         }
     }
 
+    private func displayName(for node: SunburstNode) -> String {
+        if let homeURL, node.url.representsSameLocation(as: homeURL) {
+            return "Home"
+        }
+        return node.name
+    }
+
+    private func displayPath(for url: URL) -> String {
+        #if DEBUG
+        if ScreenshotDemo.isActive {
+            return ScreenshotDemo.displayPath(for: url)
+        }
+        #endif
+        return url.path
+    }
+
     private func copyPath(_ url: URL) {
         let board = NSPasteboard.general
         board.clearContents()
-        board.setString(url.path, forType: .string)
+        board.setString(displayPath(for: url), forType: .string)
         showStatus("Copied path")
     }
 
@@ -396,7 +412,14 @@ private final class UnreadableFoldersController: NSViewController {
         text.isSelectable = true
         text.drawsBackground = false
         text.font = .systemFont(ofSize: 12)
-        text.string = paths.map(\.path).joined(separator: "\n")
+        text.string = paths.map { url in
+            #if DEBUG
+            if ScreenshotDemo.isActive {
+                return ScreenshotDemo.displayPath(for: url)
+            }
+            #endif
+            return url.path
+        }.joined(separator: "\n")
         text.textContainerInset = NSSize(width: 4, height: 4)
         let scroll = NSScrollView()
         scroll.hasVerticalScroller = true

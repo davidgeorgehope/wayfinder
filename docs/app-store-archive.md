@@ -21,8 +21,8 @@ There are no temporary-exception entitlements and no `network.server` entitlemen
 
 ## Version numbers
 
-- `MARKETING_VERSION` (`CFBundleShortVersionString`) is the App Store version, currently `0.1.0`.
-- `CURRENT_PROJECT_VERSION` (`CFBundleVersion`) is the build number, currently `1`. Raise the build number for every upload. Raise the marketing version when the App Store listing version changes.
+- `MARKETING_VERSION` (`CFBundleShortVersionString`) is the App Store version, currently `1.0`.
+- `CURRENT_PROJECT_VERSION` (`CFBundleVersion`) is the build number, currently `2`. Raise the build number for every upload. Raise the marketing version when the App Store listing version changes.
 
 ## Archive
 
@@ -58,7 +58,7 @@ The export produces a `.pkg` under `build/export`. Stop there. Uploading, TestFl
 
 - Category is **Productivity** (`public.app-category.productivity`). Wayfinder is a general file manager for documents, folders, and disk-space review, not a compiler or IDE.
 - `ITSAppUsesNonExemptEncryption` is `NO`. The app does not implement custom encryption.
-- `PrivacyInfo.xcprivacy` declares UserDefaults (`CA92.1`) and file-timestamp APIs (`DDA9.1`, `C617.1`, `3B52.1`). Disk-space required-reason APIs (`statfs`, volume capacity keys, and similar) are not used. The sunburst view sums file allocated sizes.
+- `PrivacyInfo.xcprivacy` declares UserDefaults (`CA92.1`) and file-timestamp APIs (`DDA9.1`, `C617.1`, `3B52.1`). A v1 re-audit found the same required-reason APIs: `UserDefaults` for view settings and shortcuts; `contentModificationDate`, `attributesOfItem` modification dates, and `setAttributes` when copying timestamps or stamping the Debug screenshot fixture. Disk-space required-reason APIs (`statfs`, `statvfs`, volume capacity keys, `systemFreeSize`) are not used. The sunburst view sums file allocated sizes from `getattrlistbulk` and URL resource values. System boot time APIs (`systemUptime`, `mach_absolute_time`) are not used.
 
 ## First launch
 

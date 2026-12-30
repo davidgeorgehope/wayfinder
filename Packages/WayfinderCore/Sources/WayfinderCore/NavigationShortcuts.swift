@@ -7,6 +7,7 @@ public enum NavigationAction: String, CaseIterable, Codable, Sendable {
     case home
     case editPath
     case openSelection
+    case rename
 
     public var title: String {
         switch self {
@@ -16,6 +17,7 @@ public enum NavigationAction: String, CaseIterable, Codable, Sendable {
         case .home: return "Home"
         case .editPath: return "Edit Path"
         case .openSelection: return "Open Selection"
+        case .rename: return "Rename"
         }
     }
 }
@@ -26,6 +28,8 @@ public enum ShortcutKey: Equatable, Codable, Sendable, Hashable {
     case rightArrow
     case upArrow
     case downArrow
+    /// Function-row keys such as F2. These may be bound with no modifier.
+    case function(Int)
 
     public var displayName: String {
         switch self {
@@ -36,7 +40,13 @@ public enum ShortcutKey: Equatable, Codable, Sendable, Hashable {
         case .rightArrow: return "→"
         case .upArrow: return "↑"
         case .downArrow: return "↓"
+        case .function(let number): return "F\(number)"
         }
+    }
+
+    public var isFunctionKey: Bool {
+        if case .function = self { return true }
+        return false
     }
 }
 
@@ -72,6 +82,11 @@ public struct KeyChord: Equatable, Codable, Sendable, Hashable {
 
     public var hasModifier: Bool {
         command || option || control || shift
+    }
+
+    /// Navigation chords need a modifier. Function keys such as F2 may stand alone.
+    public var isBindable: Bool {
+        hasModifier || key.isFunctionKey
     }
 
     private static func normalized(_ key: ShortcutKey) -> ShortcutKey {
@@ -122,6 +137,9 @@ public struct NavigationShortcutMap: Equatable, Codable, Sendable {
         ],
         .openSelection: [
             KeyChord(key: .downArrow, option: true)
+        ],
+        .rename: [
+            KeyChord(key: .function(2))
         ]
     ])
 
@@ -150,14 +168,51 @@ public struct NavigationShortcutMap: Equatable, Codable, Sendable {
         return nil
     }
 
-    /// Replaces every chord for `action` with `chord`. The same chord is
-    /// removed from any other action so two commands cannot share a key.
-    public mutating func rebind(_ action: NavigationAction, to chord: KeyChord) {
-        guard chord.hasModifier else { return }
+    public func action(owning chord: KeyChord, excluding action: NavigationAction) -> NavigationAction? {
+        let needle = KeyChord(
+            key: chord.key,
+            command: chord.command,
+            option: chord.option,
+            control: chord.control,
+            shift: chord.shift
+        )
+        for other in NavigationAction.allCases where other != action {
+            if chords(for: other).contains(needle) {
+                return other
+            }
+        }
+        return nil
+    }
+
+    /// Replaces every chord for `action` with `chord`. When `stealConflicts`
+    /// is false, a chord already used by another action is left unchanged and
+    /// that action is returned. When true, the same chord is removed from any
+    /// other action so two commands cannot share a key.
+    @discardableResult
+    public mutating func rebind(
+        _ action: NavigationAction,
+        to chord: KeyChord,
+        stealConflicts: Bool = true
+    ) -> NavigationAction? {
+        guard chord.isBindable else { return nil }
+        if let owner = self.action(owning: chord, excluding: action) {
+            if !stealConflicts {
+                return owner
+            }
+        }
         for other in NavigationAction.allCases where other != action {
             chords[other] = chords(for: other).filter { $0 != chord }
         }
         chords[action] = [chord]
+        return nil
+    }
+
+    /// Older saved maps predate Rename. Fill any missing action from the defaults
+    /// so F2 still works after an upgrade.
+    public mutating func fillMissingActionsFromDefaults() {
+        for action in NavigationAction.allCases where chords[action] == nil {
+            chords[action] = Self.default.chords(for: action)
+        }
     }
 
     public mutating func reset() {
@@ -178,7 +233,8 @@ public final class NavigationShortcutStore {
     public init(store: KeyValueStoring) {
         self.store = store
         if let data = store.data(forKey: Self.storageKey),
-           let decoded = try? PropertyListDecoder().decode(NavigationShortcutMap.self, from: data) {
+           var decoded = try? PropertyListDecoder().decode(NavigationShortcutMap.self, from: data) {
+            decoded.fillMissingActionsFromDefaults()
             map = decoded
         } else {
             map = .default
@@ -197,9 +253,21 @@ public final class NavigationShortcutStore {
         map.action(matching: chord)
     }
 
-    public func rebind(_ action: NavigationAction, to chord: KeyChord) {
-        map.rebind(action, to: chord)
-        save()
+    public func conflict(rebinding action: NavigationAction, to chord: KeyChord) -> NavigationAction? {
+        map.action(owning: chord, excluding: action)
+    }
+
+    @discardableResult
+    public func rebind(
+        _ action: NavigationAction,
+        to chord: KeyChord,
+        stealConflicts: Bool = true
+    ) -> NavigationAction? {
+        let conflict = map.rebind(action, to: chord, stealConflicts: stealConflicts)
+        if conflict == nil, chord.isBindable {
+            save()
+        }
+        return conflict
     }
 
     public func reset() {
