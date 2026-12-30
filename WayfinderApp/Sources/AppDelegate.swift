@@ -144,8 +144,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func configureServices() {
-        let arguments = ProcessInfo.processInfo.arguments
         #if DEBUG
+        let arguments = ProcessInfo.processInfo.arguments
         if LaunchFlags.uiTesting {
             homeURL = (try? DemoFixture.makeHome()) ?? FileManager.default.temporaryDirectory
             fileAccess = DirectFileAccess(
@@ -245,6 +245,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     #endif
 
+    #if DEBUG
     private func isolatedDefaults(reset: Bool) -> UserDefaults {
         let name = "wayfinder.uitest"
         let defaults = UserDefaults(suiteName: name) ?? .standard
@@ -253,6 +254,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         return defaults
     }
+    #endif
 
     private func makeBookmarkPersistence() -> BookmarkPersistence {
         if let url = try? FileBookmarkPersistence.defaultFileURL() {

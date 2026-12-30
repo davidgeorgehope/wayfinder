@@ -195,17 +195,13 @@ public struct NavigationShortcutMap: Equatable, Codable, Sendable {
         stealConflicts: Bool = true
     ) -> NavigationAction? {
         guard chord.isBindable else { return nil }
-        if let owner = action(owning: chord, excluding: action) {
+        if let owner = self.action(owning: chord, excluding: action) {
             if !stealConflicts {
                 return owner
             }
-            for other in NavigationAction.allCases where other != action {
-                chords[other] = chords(for: other).filter { $0 != chord }
-            }
-        } else {
-            for other in NavigationAction.allCases where other != action {
-                chords[other] = chords(for: other).filter { $0 != chord }
-            }
+        }
+        for other in NavigationAction.allCases where other != action {
+            chords[other] = chords(for: other).filter { $0 != chord }
         }
         chords[action] = [chord]
         return nil

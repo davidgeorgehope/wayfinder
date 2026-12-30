@@ -161,7 +161,7 @@ enum ScreenshotDemo {
     /// come out incomplete with `cacheDisplay`; the written path is still printed.
     @discardableResult
     static func writePNG(of window: NSWindow, to path: String) throws -> String {
-        window.layoutIfNeeded()
+        window.contentView?.layoutSubtreeIfNeeded()
         window.displayIfNeeded()
         guard let view = window.contentView else {
             throw NSError(domain: "WayfinderScreenshot", code: 1, userInfo: [NSLocalizedDescriptionKey: "The window has no content view."])
