@@ -69,6 +69,14 @@ final class ViewSettingsUITests: XCTestCase {
         let reset = resetButton(in: settings)
         XCTAssertTrue(reset.waitForExistence(timeout: 4), app.debugDescription)
         reset.click()
+        let confirm = app.buttons["Reset"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 4), "Reset all folder views should ask for confirmation. \(app.debugDescription)")
+        confirm.click()
+        XCTAssertTrue(
+            settings.descendants(matching: .any)["settings.resetFolderViews.feedback"].waitForExistence(timeout: 4)
+                || settings.staticTexts["Folder views were reset."].waitForExistence(timeout: 2),
+            app.debugDescription
+        )
         closeSettings()
 
         XCTAssertTrue(waitForOrder("Projects,Notes.txt", timeout: 8), "Reset should restore folders on top. \(listOrder())")

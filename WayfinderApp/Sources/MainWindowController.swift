@@ -78,8 +78,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
         self.fileOperations = ResponsiveFileOperations(backend: fileOperations)
         history = NavigationHistory(current: NavigationSnapshot(url: canonicalHome))
         pathResolver = PathResolver(homeDirectory: canonicalHome)
-        frameToRestore = Self.runningUITest ? nil : Self.savedFrame()
-        shouldPinSidebar = Self.runningUITest || !Self.hasSavedSplit
+        frameToRestore = Self.skipsAutosave ? nil : Self.savedFrame()
+        shouldPinSidebar = Self.skipsAutosave || !Self.hasSavedSplit
         let window = WayfinderWindow(
             contentRect: NSRect(
                 x: 0,
@@ -201,6 +201,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
         breadcrumb.beginEditing(path: pathResolver.editablePath(for: history.current.url))
     }
 
+    @objc func beginFilter(_ sender: Any?) {
+        guard viewMode == .list else { return }
+        fileList.beginFilter()
+    }
+
     @objc func toggleHiddenFiles(_ sender: Any?) {
         settings.showHiddenFiles.toggle()
         NotificationCenter.default.post(name: .wayfinderViewSettingsChanged, object: settings)
@@ -284,6 +289,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
             return hasFileSelection || viewMode == .disk
         case #selector(renameSelection(_:)):
             return viewMode == .list && fileList.selectedItems.count == 1 && canMutateCurrentFolder && !fileList.isRenaming
+        case #selector(beginFilter(_:)):
+            return viewMode == .list && fileList.isBrowsing
         case #selector(duplicateSelection(_:)), #selector(trashSelection(_:)):
             return viewMode == .list && hasFileSelection && canMutateCurrentFolder
         case #selector(cut(_:)), #selector(copy(_:)):
@@ -341,10 +348,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
         ensureDefaultFrame()
     }
 
-    private static var runningUITest: Bool {
-        let arguments = ProcessInfo.processInfo.arguments
-        return arguments.contains("--ui-testing") || arguments.contains("--fresh-access")
+    private static var skipsAutosave: Bool {
+        LaunchFlags.skipsAutosave
     }
+
+    var isTransferInFlight: Bool { fileOperationInFlight }
 
     /// Assigning the split view as `contentViewController` collapses the frame
     /// to `minSize` (the 780-wide window that clipped Size and Kind). Put the
@@ -385,7 +393,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
     }
 
     private func installAutosaveIfNeeded() {
-        guard !didInstallAutosave, !Self.runningUITest, let window else { return }
+        guard !didInstallAutosave, !Self.skipsAutosave, let window else { return }
         didInstallAutosave = true
         applyDesiredFrame()
         pinSidebarIfNeeded()
@@ -400,8 +408,15 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
     private func applyDefaultFrame() {
         guard let window else { return }
         var size = NSSize(width: MainWindowMetrics.defaultWidth, height: MainWindowMetrics.defaultHeight)
+        var screenshotSize = false
+        #if DEBUG
+        if let screenshot = ScreenshotLaunch.contentSize {
+            size = screenshot
+            screenshotSize = true
+        }
+        #endif
         let visible = (window.screen ?? NSScreen.main)?.visibleFrame
-        if let visible {
+        if let visible, !screenshotSize {
             size.width = min(size.width, max(visible.width, MainWindowMetrics.minimumWidth))
             size.height = min(size.height, max(visible.height, MainWindowMetrics.minimumHeight))
         }
@@ -590,9 +605,22 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
         let raw = event.characters ?? ""
         let editing = window?.firstResponder is NSTextView
 
+        if chars == "f", flags == [.command], viewMode == .list {
+            fileList.beginFilter()
+            return nil
+        }
+        if event.keyCode == 53, fileList.isFilterVisible, !quickLook.isVisible {
+            fileList.clearFilter()
+            return nil
+        }
         if let chord = KeyChord(event: event), let action = shortcuts.action(matching: chord) {
             if action == .editPath {
                 beginPathEditing(nil)
+                return nil
+            }
+            if action == .rename {
+                if editing { return event }
+                renameSelection(nil)
                 return nil
             }
             if editing, !chord.command {
@@ -641,10 +669,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
             }
             return nil
         }
-        if event.keyCode == 120, flags.isEmpty, viewMode == .list {
-            renameSelection(nil)
-            return nil
-        }
         if event.specialKey == .carriageReturn || event.specialKey == .enter,
            flags.isEmpty,
            viewMode == .list,
@@ -676,6 +700,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
         }
         capturePresentation()
         disconnectedLocation = nil
+        fileList.clearFilter(focusList: false)
         history.navigate(to: NavigationSnapshot(url: canonical))
         loadCurrent(restore: history.current)
     }
@@ -691,6 +716,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
 
     private func loadCurrent(restore: NavigationSnapshot?) {
         let url = history.current.url
+        if fileList.currentFolderURL?.representsSameLocation(as: url) != true {
+            fileList.clearFilter(focusList: false)
+        }
         loadToken += 1
         let token = loadToken
         loadCancellation.cancel()
@@ -951,6 +979,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
             beginPathEditing(nil)
         case .openSelection:
             openSelected(nil)
+        case .rename:
+            renameSelection(nil)
         }
     }
 
@@ -960,24 +990,36 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
     }
 
     private func refreshSidebar() {
-        sidebar.setPlaces(places, volumes: uiTestVolumes)
+        sidebar.setPlaces(places, volumes: fixtureVolumes)
         sidebar.select(url: history.current.url)
         sidebarVolumeToken += 1
         let token = sidebarVolumeToken
+        #if DEBUG
+        if ScreenshotLaunch.isActive {
+            return
+        }
+        #endif
         Task { [weak self] in
             var volumes = await Self.loadMountedVolumes()
             DispatchQueue.main.async {
                 guard let self, token == self.sidebarVolumeToken else { return }
-                volumes.append(contentsOf: self.uiTestVolumes)
+                volumes.append(contentsOf: self.fixtureVolumes)
                 self.sidebar.setPlaces(self.places, volumes: volumes)
                 self.sidebar.select(url: self.history.current.url)
             }
         }
     }
 
-    private var uiTestVolumes: [(name: String, url: URL)] {
+    private var fixtureVolumes: [(name: String, url: URL)] {
         #if DEBUG
-        guard ProcessInfo.processInfo.arguments.contains("--ui-testing") else { return [] }
+        if ScreenshotLaunch.isActive {
+            var volumes = [ScreenshotDemo.macintoshHD(home: homeURL)]
+            if let travel = ScreenshotDemo.travelVolume() {
+                volumes.append(travel)
+            }
+            return volumes
+        }
+        guard LaunchFlags.uiTesting else { return [] }
         return [(DemoFixture.externalDiskName, homeURL.appendingPathComponent(DemoFixture.externalDiskName))]
         #else
         return []
@@ -1000,13 +1042,19 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
     }
 
     private var places: [SidebarPlace] {
-        [
+        var items = [
             SidebarPlace(title: "Home", symbol: "house.fill", url: homeURL, accessibilityIdentifier: "sidebar.Home"),
             SidebarPlace(title: "Desktop", symbol: "desktopcomputer", url: homeURL.appendingPathComponent("Desktop"), accessibilityIdentifier: "sidebar.Desktop"),
             SidebarPlace(title: "Documents", symbol: "folder.fill", url: homeURL.appendingPathComponent("Documents"), accessibilityIdentifier: "sidebar.Documents"),
-            SidebarPlace(title: "Downloads", symbol: "arrow.down.circle", url: homeURL.appendingPathComponent("Downloads"), accessibilityIdentifier: "sidebar.Downloads"),
-            SidebarPlace(title: "Applications", symbol: "square.grid.2x2", url: URL(fileURLWithPath: "/Applications"), accessibilityIdentifier: "sidebar.Applications")
+            SidebarPlace(title: "Downloads", symbol: "arrow.down.circle", url: homeURL.appendingPathComponent("Downloads"), accessibilityIdentifier: "sidebar.Downloads")
         ]
+        #if DEBUG
+        if ScreenshotLaunch.isActive {
+            return items
+        }
+        #endif
+        items.append(SidebarPlace(title: "Applications", symbol: "square.grid.2x2", url: URL(fileURLWithPath: "/Applications"), accessibilityIdentifier: "sidebar.Applications"))
+        return items
     }
 
     private func refreshChrome() {
@@ -1925,6 +1973,55 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
     private final class ConflictApplyAllBox: @unchecked Sendable {
         var value: ConflictResolution?
     }
+
+    #if DEBUG
+    func prepareScreenshotScene(_ scene: ScreenshotScene) {
+        switch scene {
+        case .list:
+            openFolder(ScreenshotDemo.listFolder(in: homeURL))
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
+                guard let self else { return }
+                self.fileList.restore(
+                    selected: [ScreenshotDemo.listSelection(in: self.homeURL)],
+                    scroll: 0,
+                    scrollSelectionIntoView: true
+                )
+            }
+        case .sunburst:
+            goHome(nil)
+            if viewMode != .disk {
+                toggleDiskSpace(nil)
+            }
+        case .path:
+            goHome(nil)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+                guard let self else { return }
+                self.beginPathEditing(nil)
+                self.breadcrumb.setEditingText("~/Doc")
+                Task { await self.breadcrumb.completeEditingTab() }
+            }
+        case .copy:
+            fileList.showFileOperationProgress(
+                FileOperationProgress(
+                    verb: "Copying",
+                    currentName: "Travel Photos.zip",
+                    completedBytes: 768_000_000,
+                    totalBytes: 1_280_000_000,
+                    completedItems: 0,
+                    totalItems: 1
+                )
+            )
+        case .settings, .onboarding:
+            break
+        }
+    }
+
+    func applyScreenshotContentSize(_ size: NSSize) {
+        guard let window else { return }
+        window.setContentSize(size)
+        pinSidebarIfNeeded()
+    }
+    #endif
 
     /// Conflict alerts must run on the main thread. The transfer itself stays
     /// on the volume queue and waits here for Keep Both, Replace, or Stop.

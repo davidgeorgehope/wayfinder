@@ -21,6 +21,7 @@ final class FolderAccessUITests: XCTestCase {
         app.typeKey(",", modifierFlags: .command)
         let settings = app.windows["Settings"]
         XCTAssertTrue(settings.waitForExistence(timeout: 6), app.debugDescription)
+        openSettingsPane("Folder Access", in: settings)
         XCTAssertTrue(
             settings.descendants(matching: .any)["settings.folderAccess"].waitForExistence(timeout: 4)
                 || settings.staticTexts["Folder Access"].waitForExistence(timeout: 2),
@@ -48,8 +49,21 @@ final class FolderAccessUITests: XCTestCase {
         let settings = app.windows["Settings"]
         XCTAssertTrue(settings.waitForExistence(timeout: 6), app.debugDescription)
         XCTAssertTrue(settings.buttons["Reset all folder views"].waitForExistence(timeout: 4) || settings.buttons["settings.resetFolderViews"].exists)
+        openSettingsPane("Folder Access", in: settings)
         let grantAnother = settings.buttons["Grant Another Folder…"]
         XCTAssertTrue(grantAnother.waitForExistence(timeout: 4), app.debugDescription)
         app.terminate()
+    }
+
+    private func openSettingsPane(_ title: String, in settings: XCUIElement) {
+        let pane = settings.buttons[title]
+        if pane.waitForExistence(timeout: 2) {
+            pane.click()
+            return
+        }
+        let radio = settings.radioButtons[title]
+        if radio.exists {
+            radio.click()
+        }
     }
 }

@@ -127,6 +127,92 @@ final class FileOperationsTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: destination.appendingPathComponent("Notes.txt"), encoding: .utf8), "other")
     }
 
+    func testCancelAfterReplacePutsTheExistingDestinationBack() throws {
+        let source = root.appendingPathComponent("Notes.txt")
+        try Data(repeating: 0x6e, count: 800_000).write(to: source)
+        let destination = root.appendingPathComponent("Documents")
+        let existing = destination.appendingPathComponent("Notes.txt")
+        let cancellation = IOCancellation()
+        operations.copyChunkDelay = 0.02
+        operations.context = FileOperationContext(
+            cancellation: cancellation,
+            verb: "Copying",
+            onProgress: { progress in
+                if progress.completedBytes > 0 {
+                    cancellation.cancel()
+                }
+            }
+        )
+
+        XCTAssertThrowsError(
+            try operations.transfer([source], into: destination, mode: .copy) { _ in .replace }
+        ) { error in
+            XCTAssertEqual(error as? FileOperationError, .cancelled)
+        }
+
+        XCTAssertTrue(FileManager.default.fileExists(atPath: existing.path))
+        XCTAssertEqual(try String(contentsOf: existing, encoding: .utf8), "other")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: source.path))
+        operations.copyChunkDelay = 0
+        operations.context = FileOperationContext()
+    }
+
+    func testFailedReplacePutsTheExistingFolderBack() throws {
+        let sourceFolder = root.appendingPathComponent("Incoming", isDirectory: true)
+        try FileManager.default.createDirectory(at: sourceFolder, withIntermediateDirectories: true)
+        try Data("fresh".utf8).write(to: sourceFolder.appendingPathComponent("Notes.txt"))
+        let destination = root.appendingPathComponent("Documents")
+        try FileManager.default.createDirectory(at: destination.appendingPathComponent("Incoming"), withIntermediateDirectories: true)
+        try Data("keep-me".utf8).write(to: destination.appendingPathComponent("Incoming/Keep.txt"))
+
+        // Force a cross-volume copy so verification runs after Replace.
+        let remoteStyle = FileOperations(
+            volumeIdentifier: { url in
+                PathCoverage.covers(root: destination, candidate: url) ? "dest" : "src"
+            },
+            copyVerifier: { _, _ in
+                throw FileOperationError.copyVerificationFailed(sourceFolder)
+            }
+        )
+
+        XCTAssertThrowsError(
+            try remoteStyle.transfer([sourceFolder], into: destination, mode: .move) { _ in .replace }
+        )
+        let restored = destination.appendingPathComponent("Incoming/Keep.txt")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: restored.path), "Replace must not permanently destroy the existing folder")
+        XCTAssertEqual(try String(contentsOf: restored, encoding: .utf8), "keep-me")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: sourceFolder.appendingPathComponent("Notes.txt").path))
+    }
+
+    func testCancelDuringCrossVolumeMoveLeavesTheSourceInPlace() throws {
+        let remote = root.appendingPathComponent("RemoteVolume", isDirectory: true)
+        try FileManager.default.createDirectory(at: remote, withIntermediateDirectories: true)
+        let source = root.appendingPathComponent("Notes.txt")
+        try Data(repeating: 0x6e, count: 800_000).write(to: source)
+        let operations = FileOperations(volumeIdentifier: volumeID(remote: remote))
+        let cancellation = IOCancellation()
+        operations.copyChunkDelay = 0.02
+        operations.context = FileOperationContext(
+            cancellation: cancellation,
+            verb: "Moving",
+            onProgress: { progress in
+                if progress.completedBytes > 0 {
+                    cancellation.cancel()
+                }
+            }
+        )
+
+        XCTAssertThrowsError(
+            try operations.transfer([source], into: remote, mode: .move) { _ in .keepBoth }
+        ) { error in
+            XCTAssertEqual(error as? FileOperationError, .cancelled)
+        }
+
+        XCTAssertTrue(FileManager.default.fileExists(atPath: source.path))
+        XCTAssertEqual((try? Data(contentsOf: source))?.count, 800_000)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: remote.appendingPathComponent("Notes.txt").path))
+    }
+
     func testStopLeavesRemainingItemsUntouched() throws {
         try Data("two".utf8).write(to: root.appendingPathComponent("Two.txt"))
         try Data("dest-two".utf8).write(to: root.appendingPathComponent("Documents/Two.txt"))

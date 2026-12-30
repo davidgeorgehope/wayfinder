@@ -32,10 +32,6 @@ final class FileListTableView: NSTableView, NSSpringLoadingDestination {
             }
             return
         }
-        if event.keyCode == 120 { // F2
-            onRenameSelection?()
-            return
-        }
         if event.charactersIgnoringModifiers == " ", event.modifierFlags.intersection([.command, .shift, .option, .control]).isEmpty {
             onQuickLook?()
             return

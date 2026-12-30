@@ -93,7 +93,7 @@ enum FileOperationAlert {
     static func conflict(name: String, applyToAllEnabled: Bool) -> (KeepBothReplaceStop, Bool) {
         let alert = NSAlert()
         alert.messageText = "An item named “\(name)” already exists in this location."
-        alert.informativeText = "Wayfinder will not overwrite it unless you choose Replace."
+        alert.informativeText = "Replace moves the existing item to the Trash, then copies or moves the new item into place. If that transfer is cancelled or fails, the original item is put back. Keep Both leaves the existing item where it is."
         alert.alertStyle = .warning
         alert.addButton(withTitle: "Keep Both")
         alert.addButton(withTitle: "Replace")

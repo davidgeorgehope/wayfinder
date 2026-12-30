@@ -135,6 +135,15 @@ final class BreadcrumbBar: NSView, NSTextFieldDelegate {
         textField.currentEditor()?.selectAll(nil)
     }
 
+    func setEditingText(_ text: String) {
+        guard editing else { return }
+        textField.stringValue = text
+    }
+
+    func completeEditingTab() async {
+        await completeTab()
+    }
+
     override func layout() {
         super.layout()
         if editing {

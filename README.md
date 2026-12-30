@@ -27,7 +27,7 @@ Directory listing, icons, disk-space scans, and file operations (rename, duplica
 
 The first time you open Home, choose **Grant access to your Home folder** and allow your real home folder (`/Users/<name>`, not the sandbox container). That one grant covers Desktop, Documents, and Downloads. Settings ▸ Folder Access lists grants, revokes them, and can grant another folder.
 
-Return opens the selection. F2 renames in place, with the filename selected and the extension left alone. Settings can set Return to rename instead. Edit ▸ Rename and the context menu also start rename when F2 is awkward. ⌘⇧N creates a folder, ⌘D duplicates, and ⌘⌫ moves the selection to the Trash. ⌘X cuts the selection and dims those items until you paste; ⌘C copies; ⌘V pastes (a cut is moved, a copy is copied); ⌘⌥V always moves. Escape cancels a pending cut. Drag onto a folder, the sidebar, or the breadcrumb to move; hold Option to copy. Name clashes ask Keep Both, Replace, or Stop.
+Return opens the selection. F2 renames in place, with the filename selected and the extension left alone. Settings can set Return to rename instead, and Settings ▸ Shortcuts can rebind Rename. Edit ▸ Rename and the context menu also start rename. ⌘F filters the current folder by name; Escape clears the filter. ⌘⇧N creates a folder, ⌘D duplicates, and ⌘⌫ moves the selection to the Trash. ⌘X cuts the selection and dims those items until you paste; ⌘C copies; ⌘V pastes (a cut is moved, a copy is copied); ⌘⌥V always moves. Escape cancels a pending cut. Drag onto a folder, the sidebar, or the breadcrumb to move; hold Option to copy. Name clashes ask Keep Both, Replace, or Stop.
 
 ## Build
 
