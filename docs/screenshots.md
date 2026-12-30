@@ -27,9 +27,9 @@ The sidebar lists only demo volumes, **Macintosh HD** and **Travel SSD**. It doe
 | --- | --- |
 | `list` | Documents ▸ Projects with a full listing and one row selected. Back is enabled. |
 | `sunburst` | Disk Space for Home |
-| `path` | Documents ▸ Projects, with the path field completing `~/Pictures/Iceland 2026/` |
-| `copy` | Movies, with a frozen copy banner for `Family Reunion.mov` at about 60% |
-| `settings` | Settings on the Shortcuts pane |
+| `path` | Downloads, with the path field completing `~/Pictures/Trips/` |
+| `copy` | Movies, with a frozen copy banner for `Incoming.mov` at about 60% |
+| `settings` | Settings on the Shortcuts pane, with the list window showing Documents ▸ Projects |
 | `onboarding` | The first-run Home grant screen |
 
 If the scene flag is omitted, `list` is used.

@@ -222,6 +222,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         let scene = ScreenshotLaunch.scene
         if scene == .settings {
+            controller.prepareScreenshotScene(.settings)
             settingsPanes.pane = .shortcuts
             showSettings(nil)
         } else {

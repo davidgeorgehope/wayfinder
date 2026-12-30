@@ -2015,13 +2015,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
             }
         case .path:
             seedScreenshotHistory(through: [
-                homeURL.appendingPathComponent("Documents", isDirectory: true),
                 ScreenshotDemo.pathFolder(in: homeURL)
             ])
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
                 guard let self else { return }
                 self.beginPathEditing(nil)
-                self.breadcrumb.setEditingText("~/Pictures/Iceland")
+                self.breadcrumb.setEditingText("~/Pictures/Tri")
                 Task { await self.breadcrumb.completeEditingTab() }
                 self.window?.makeKeyAndOrderFront(nil)
             }
@@ -2044,7 +2043,20 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuDe
                 )
                 self.window?.makeKeyAndOrderFront(nil)
             }
-        case .settings, .onboarding:
+        case .settings:
+            seedScreenshotHistory(through: [
+                homeURL.appendingPathComponent("Documents", isDirectory: true),
+                ScreenshotDemo.listFolder(in: homeURL)
+            ])
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
+                guard let self else { return }
+                self.fileList.restore(
+                    selected: [ScreenshotDemo.listSelection(in: self.homeURL)],
+                    scroll: 0,
+                    scrollSelectionIntoView: true
+                )
+            }
+        case .onboarding:
             break
         }
     }
